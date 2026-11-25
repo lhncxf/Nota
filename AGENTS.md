@@ -1,0 +1,187 @@
+# Nota — AGENTS.md
+
+macOS-only Electron + Vue 3 rich-text markdown note-taking app. Chinese UI strings, no i18n.
+
+## Commands
+
+```
+pnpm dev          # dev server (electron-vite)
+pnpm build        # production build
+pnpm pack         # build + package as .app (unsigned)
+pnpm pack:dmg     # build + package as .dmg
+```
+
+No tests, no linter, no CI. `pnpm build` is the only verification step.
+
+## Architecture
+
+Three-process Electron app:
+
+- **`src/main/`** — Node.js main process. Entry: `index.ts`. IPC handlers in `src/main/ipc/`, each exports a `register*IPC()` function.
+- **`src/preload/`** — Bridge. `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`. Exposes typed `window.api.*` via `contextBridge`. Interfaces defined in `preload/index.ts` and duplicated in `preload/index.d.ts`.
+- **`src/renderer/`** — Vue 3 + Pinia + CodeMirror 6 + Marked. Path alias `@/` → `src/renderer/src/`. No Vue Router (tab-based navigation).
+
+IPC naming: `domain:action` (e.g. `fs:write-note`, `history:clear`). All use `ipcMain.handle`/`ipcRenderer.invoke`.
+
+Window: frameless (`frame: false` + `titleBarStyle: 'hiddenInset'`, traffic lights at 16,16). App-wide drag regions use `-webkit-app-region: drag`; interactive elements must be `no-drag`.
+
+## Data Storage
+
+All user data lives inside the vault directory. A minimal `vault-config.json` in Electron's `userData/data/` serves only as a bootstrap pointer (stores the vault path; null = default iCloud).
+
+### Vault Directory Structure
+
+```
+<vault>/
+├── .assets/              # Attached images and files
+│   ├── unsplash/         # Downloaded from Unsplash (material center)
+│   ├── pexels/           # Downloaded from Pexels (material center)
+│   └── pixabay/          # Downloaded from Pixabay (material center)
+├── .daily/               # Daily journal notes (YYYY-MM-DD.md)
+├── .data/                # User data (auto-managed, protocol-blocked)
+│   ├── settings.json     # Theme, color scheme, font, editor layout, API keys, favorites, etc.
+│   ├── window-state.json # Window position/size
+│   ├── note-locks.json   # Locked note paths
+│   └── lock-password.json # scrypt password hash + salt
+├── .history/             # Version snapshots
+│   └── <relative-path>/
+│       └── <timestamp>.md
+├── .templates/           # Note templates (user-customizable)
+├── .trash/               # Deleted items (soft delete)
+│   ├── <item>
+│   └── <item>.meta.json
+└── <user folders and .md files>
+```
+
+- `getVaultPath()` in `src/main/ipc/settings.ts` resolves the vault path from `vault-config.json`, defaulting to iCloud.
+- `getDataDir()` in the same file returns `<vault>/.data/` and ensures it exists.
+- The `nota-vault://` protocol handler blocks access to `.data/` for security.
+- On startup, `initAppData()` migrates old data from `userData/data/` to `<vault>/.data/` (one-time migration).
+
+## Key Conventions
+
+- **Renderer has zero Node access.** Cannot use `Buffer`, `fs`, `path`, etc. All Node operations must go through IPC → main process. Do not import `gray-matter` in renderer (it uses `Buffer`).
+- **Image paths** in preview use `nota-vault://relativePath` protocol. In editor source, images use relative paths like `../../.assets/img.png` (depth-dependent). `mdAssetsToRelativePaths()` in Editor.vue converts `.assets/` to proper relative paths on save.
+- **Frontmatter**: Parsed with `gray-matter` in main process only. Renderer uses `parseNoteContent()` (Editor.vue) for string-based YAML parsing. `stores/properties.ts` holds reactive fields and auto-saves with 500ms debounce via `fs:write-note` (property panel UI was removed; store remains).
+- **History**: Stored as full snapshots in `<vault>/.history/<relative-path>/<timestamp>.md`. Max 50 per note (`MAX_VERSIONS` in `history.ts`). Created on every `fs:write-note`.
+- **File tree** skips `.`-prefixed entries and `assets/` directory via `isAllowedPath()` in `filesystem.ts`. Favorites appear in a pinned section above the tree, persisted in settings as `favorites: string[]`.
+- **URL paste**: Pasting a bare http(s) URL triggers `web:fetch-title` (Node fetch with 8s timeout) to retrieve the page title, then inserts `[title](url)`. Falls back to `[url](url)` on failure.
+- **All UI strings must be Chinese.** No English text visible to user. Do NOT use `window.confirm()` / `window.alert()` / `window.prompt()`. Use custom dialog components (`ConfirmDialog`, `PromptDialog`, `ToastOverlay`) instead.
+
+## Editor (CodeMirror 6 + Marked)
+
+The editor in `Editor.vue` uses CodeMirror 6 for source editing and Marked for rendered preview in a flexible split-pane layout. Supports four layout modes (editor-left, editor-right, editor-top, editor-bottom) toggled via a FAB button, persisted in settings as `editorLayout`. Focus mode auto-hides the preview (controlled by `focusHidePreview` setting). A separate FAB (top-right) toggles preview visibility.
+
+- **Source editor** (`SourceEditor.vue`): CodeMirror 6 with `basicSetup` (including search/replace). Editor theme auto-follows system (GitHub Light for light mode, One Dark for dark mode). Cmd+B / Cmd+I wrap selection with `**`/`*`. Tab inserts 2 spaces. Image paste (Ctrl+V) and drag-and-drop supported — saves to `.assets/` via `fs:save-image`, inserts markdown with correct relative path.
+- **In-editor search**: CodeMirror's built-in search panel (Cmd+F) with highlight-all-matches and replace. Global search (`Cmd+Shift+K` → `SearchOverlay.vue`) navigates to the match and opens CodeMirror's search panel with the same query, leveraging CM6's native match highlighting and navigation.
+- **Preview**: Marked renders markdown to HTML. Code blocks use highlight.js with 18 registered languages. Image/video/audio paths resolved to `nota-vault://` protocol URLs via `resolveMediaSrc()`.
+- **Media inline rendering**: Videos (mp4/mov/avi/mkv/webm) and audio (mp3/wav/ogg/flac/aac/m4a) are rendered as inline `<video>`/`<audio>` elements in preview. Both `![alt](url)` and `[text](url)` syntax work — marked renders as `<img>` or `<a>`, then `resolveMediaSrc()` post-processes the HTML to convert matching extensions to `<video>`/`<audio>` tags.
+- **External links**: All http/https links in preview get a favicon icon (via Google favicons service) prepended and are styled with class `external-link`. Clicking opens in a child `BrowserWindow` (IPC `shell:open-in-window`) instead of the system browser.
+- **Image viewer**: Clicking any image in preview opens a full-screen lightbox overlay (in `Editor.vue`). Supports zoom (scroll wheel / +/- / 0 keys), pan (mouse drag when zoomed), and left/right arrow key navigation through all images in the preview.
+- **EPUB preview**: Clicking `.epub` links opens an in-app reader overlay powered by epubjs with table of contents, search, prev/next navigation, and font size adjustment.
+- **PDF preview**: Clicking `.pdf` links renders the PDF inline in a preview overlay using `nota-vault://` protocol.
+- **Media sizing via URL query params**: Images and videos support CSS sizing through URL query parameters: `?w=<width>&h=<height>&fit=<object-fit>&pos=<position>`. E.g. `![alt](img.png?w=600px&h=400px&fit=cover&pos=bottom-right)`. `parseImgQueryParams()` and `buildImgStyleFromParams()` in `resolveMediaSrc()` convert these to inline `style` attributes. `pos` uses hyphen-separated keywords (e.g. `top-left` → `object-position: top left`). Marked escapes `&` → `&amp;` in attribute values, so `parseImgQueryParams()` replaces `&amp;` back to `&` before splitting.
+- **Callout blocks**: GitHub-flavored alerts (`> [!note]`, `> [!tip]`, `> [!info]`, `> [!warning]`, `> [!danger]`) are rendered as styled callout containers via `resolveCallouts()`.
+- **Math formulas**: KaTeX renders LaTeX math formulas. `$...$` for inline formulas, `$$...$$` for block-level formulas. Processed via `renderMath()` after markdown rendering, protecting code/mermaid blocks. `throwOnError: false` prevents rendering errors from breaking the preview.
+- **Mermaid diagrams**: Code blocks with `mermaid` language are rendered as diagrams (flowcharts, sequence diagrams, gantt charts, etc.). `renderMermaidDiagrams()` dynamically imports mermaid and renders all `.mermaid` elements on preview update.
+- **Code block enhancements**: Code blocks show line numbers via `wrapCodeLines()` (hljs-ln + hljs-cl spans). Each code block has a header showing the language and a copy button that copies the raw code to clipboard.
+- **Typewriter mode**: In focus mode (`focusMode` prop), the editor enables typewriter scrolling where the current line stays centered vertically.
+- **Synced scrolling**: Percentage-based sync between editor and preview with `requestAnimationFrame` guard.
+- **Auto-save**: 1-second debounce on content change. Flushes save on tab switch/unmount.
+- **`isLoadingNote` flag**: Must be `true` during any programmatic content load (loading notes, restoring history). Prevents `onUpdate` from firing `markDirty()` and creating spurious saves/history entries.
+- **`setTimeout(() => { isLoadingNote = false }, 0)`**: Always use `setTimeout` (macrotask), **not** synchronous reset, because heading updates use `nextTick` (microtask) which triggers `onUpdate`. If reset synchronously, the nextTick callback fires after reset, causing false dirty states.
+
+## Guides / Help Content
+
+User manual and Markdown syntax reference are hardcoded as string constants in `src/renderer/src/data/guides.ts`, NOT stored as files. They are rendered in the Settings modal's "帮助文档" page. Content updates with each app release; users cannot edit or delete them.
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+|----------|--------|
+| `Cmd+N` | New note (template picker) |
+| `Cmd+S` | Save current note |
+| `Cmd+D` | Open today's daily note |
+| `Cmd+O` | Quick open (fuzzy file search) |
+| `Cmd+F` | Editor search (in-editor) |
+| `Cmd+Shift+K` | Global full-text search |
+| `Cmd+Shift+F` | Toggle focus mode |
+| `Cmd+P` | Toggle settings |
+| `Cmd+B` | Bold (wrap with `**`) |
+| `Cmd+I` | Italic (wrap with `*`) |
+| `Cmd+\` | Toggle sidebar |
+| `Esc` | Close overlays/modals, cancel current |
+| `Cmd+V` / Drag-drop | Paste/drag files into editor to auto-insert as markdown links |
+
+## Design Tokens (CSS Custom Properties) & Theming
+
+Theme architecture: **preset × mode, orthogonal**. Two attributes on `<html>`:
+
+- `data-theme-preset="pine|steel"` — color palette (files in `src/renderer/src/assets/styles/themes/`)
+- `data-theme-mode="light|dark"` — light/dark (set by `stores/settings.ts` `applyTheme()`, `auto` follows the OS)
+
+File layout:
+
+- `main.css` — structural tokens (`--fs-*`, `--space-*`, `--z-*`, layout, `--radius-full`), shared colors (syntax highlighting, callouts, semantic colors — identical across presets), **accent-derived formulas** via `color-mix()` (`--accent-light`, `--bg-hover`, `--selection-bg`, `--cm-selection`, …) and all component styles.
+- `themes/pine.css` (default, 暖纸与松林), `themes/steel.css` (原 Mono 钢蓝) — base colors only: surfaces, text, accent, borders, radius, shadows, plus a dark override block.
+
+**Adding a theme preset:** create `themes/<name>.css` with a light block and a dark block (copy pine.css as a template), import it in `renderer/src/main.ts` after main.css, add the value to `ThemePreset` in `types/index.ts` + `THEME_PRESETS` in `stores/settings.ts` + the selector in `SettingsModal.vue`, and extend `themePreset` in `src/main/ipc/settings.ts` / `src/preload/index.ts`. Derived colors follow `--accent` automatically — do not hand-write rgba variants.
+
+Shared rules: never hardcode pixel values or hex colors in components — use tokens. Radius/shadow values are per-preset (pine: sm 8 / md 11 / lg 15 / xl 20; steel: sm 6 / md 8 / lg 12 / xl 16). `--sidebar-width` 260px, `--titlebar-height` 38px, `--tabbar-height` 42px.
+
+Transitions: use `0.15s` for fast micro-interactions, `0.2s` for panel open/close. Always keep transitions under `0.25s`.
+
+## Component Inventory
+
+| Component | Purpose |
+|-----------|---------|
+| `App.vue` | Root layout, global shortcuts, modal orchestration |
+| `Sidebar.vue` | Sidebar: brand header (每日笔记 / 素材库 / 回收站 / 设置 buttons) + 收藏 (favorites) section + 文件树 section with expand/collapse-all and 新建 buttons. 目录/属性/反链 panels were removed (a migration comment and some legacy styles/scripts remain — treat as dead code) |
+| `FileTree.vue` | Recursive file tree with context menu, drag-drop |
+| `TabBar.vue` | Tab strip with context menu |
+| `Editor.vue` | Main editor with split preview, history panel, EPUB/PDF/media viewers, image lightbox, math formulas (KaTeX), Mermaid diagrams, callout blocks, external link handler |
+| `SourceEditor.vue` | CodeMirror 6 wrapper with typewriter mode support in focus mode |
+| `EditorToolbar.vue` | Formatting button row (bold, italic, heading, quote, list, …) |
+| `WelcomeView.vue` | Dashboard: greeting header, quick-action cards (新建笔记 / 每日笔记 / 快速打开), 最近编辑 list, 笔记库概览 stats panel |
+| `SearchOverlay.vue` | Global full-text search overlay |
+| `QuickOpen.vue` | Fuzzy file finder overlay |
+| `SettingsModal.vue` | Two pages — 偏好设置 (sidenav anchor sections: 外观 / 存储位置 / 素材服务 / 应用内浏览器 / 每日笔记 / 版本历史 / 附件管理) and 帮助文档 (guides.ts content) |
+| `MaterialCenter.vue` | Material search panel (Unsplash/Pexels/Pixabay) |
+| `TemplatePicker.vue` | Template selection grid |
+| `TrashPanel.vue` | Deleted items management |
+| `CalendarPanel.vue` | Calendar date picker for daily notes |
+| `PasswordModal.vue` | Password set/verify dialog |
+| `ConfirmDialog.vue` | Custom confirmation dialog |
+| `PromptDialog.vue` | Custom text input dialog |
+| `ToastOverlay.vue` | Toast notifications |
+
+Stores: `files` (tree), `tabs` (open tabs + noteCache), `settings`, `search`, `lock`, `backlinks`, `properties` (frontmatter fields), `toc` — note `toc`/`backlinks` stores are currently wired but their panels were removed from the UI.
+
+## IPC Handlers
+
+| Domain | File | Key Operations |
+|--------|------|----------------|
+| `fs:*` | `filesystem.ts` | Tree, note CRUD, file ops, images, assets, trash (23 channels) |
+| `search:*` | `search.ts` | Full-text search |
+| `settings:*` / `vault:*` | `settings.ts` | Get/set settings, vault config, choose/reset vault path |
+| `lock:*` | `lock.ts` | Lock/unlock, password management (9 channels) |
+| `history:*` | `history.ts` | List, read, clear snapshots |
+| `material:*` | `materials.ts` | Search/download from Unsplash/Pexels/Pixabay (API keys from settings.json) |
+| `templates:*` | `templates.ts` | List, read, create, delete |
+| `stats:*` | `stats.ts` | Vault statistics |
+| `export:*` | `export.ts` | Export note as HTML/PDF |
+| `backlinks:*` | `backlinks.ts` | Scan backlinks for a note |
+| `shell:*` | `index.ts` | Open in Finder, open in app-internal BrowserWindow, open external |
+| `quote:*` | `quote.ts` | Daily quote (hitokoto) + poem (gushi.ci) — registered and exposed, but currently no UI consumer |
+| `session:*` | `session.ts` | Save/load/clear tab session for restore on restart |
+| `daily:*` | `daily.ts` | Open/list daily notes (`<vault>/.daily/`) |
+| `web:*` | `web.ts` | Fetch page title for URL paste |
+| `epub:*` | `epub.ts` | EPUB metadata/toc extraction for the in-app reader |
+| `note-index` | `note-index.ts` | Shared in-memory index of all vault notes; used by search, backlinks, stats, filesystem to avoid repeated disk reads |
+
+## Adding a New IPC Handler
+
+1. Create `src/main/ipc/<domain>.ts` with `register*IPC()` function
+2. Import and call it in `src/main/index.ts`
+3. Add IPC channels in `src/preload/index.ts` under `window.api.<domain>`
+4. Add types in `src/preload/index.d.ts`

@@ -1,0 +1,73 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   主题预设 · 松林（Pine）— 暖纸与松林 · 默认主题
+   每个预设只定义基色（表面 / 文字 / 强调 / 边框 / 圆角 / 阴影）；
+   accent 的派生色（accent-light、bg-hover、selection、cm-selection 等）
+   由 main.css 中的 color-mix() 公式自动计算，无需在此展开。
+   ═══════════════════════════════════════════════════════════════════════ */
+
+html[data-theme-preset='pine'] {
+  /* ── 圆角（较圆润） ── */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 11px;
+  --radius-lg: 15px;
+  --radius-xl: 20px;
+
+  /* ── 阴影（带绿灰调） ── */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-sm: 0 2px 8px rgba(36, 54, 43, 0.045);
+  --shadow-md: 0 8px 24px rgba(36, 54, 43, 0.075);
+  --shadow-lg: 0 14px 36px rgba(36, 54, 43, 0.10);
+  --shadow-xl: 0 24px 64px rgba(27, 43, 34, 0.18);
+  --shadow-modal: 0 26px 80px rgba(27, 43, 34, 0.18);
+
+  /* ── 表面色（暖纸） ── */
+  --bg-app: #f1f2ed;
+  --bg-surface: #fbfcf8;
+  --bg-elevated: #e9ece5;
+  --bg-sidebar: #e9eee7;
+  --bg-overlay: rgba(26, 34, 29, 0.34);
+
+  /* ── 文字色（墨绿黑） ── */
+  --text-primary: #202a25;
+  --text-secondary: #5a665f;
+  --text-tertiary: #89938c;
+
+  /* ── 强调色（松林绿） ── */
+  --accent: #47745d;
+  --accent-hover: #365f4b;
+
+  /* ── 边框 ── */
+  --border-light: #e5e9e2;
+  --border-default: #d9dfd7;
+}
+
+html[data-theme-preset='pine'][data-theme-mode='dark'] {
+  /* ── 阴影（深色下更深） ── */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.40);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.50);
+  --shadow-xl: 0 24px 64px rgba(0, 0, 0, 0.42);
+  --shadow-modal: 0 26px 80px rgba(0, 0, 0, 0.55);
+
+  /* ── 表面色（墨绿） ── */
+  --bg-app: #171d1a;
+  --bg-surface: #1e2722;
+  --bg-elevated: #27322c;
+  --bg-sidebar: #1b241f;
+  --bg-overlay: rgba(0, 0, 0, 0.55);
+
+  /* ── 文字色 ── */
+  --text-primary: #e8eee9;
+  --text-secondary: #adb9b0;
+  --text-tertiary: #7d8b81;
+
+  /* ── 强调色（深色下调亮） ── */
+  --accent: #91b89e;
+  --accent-hover: #a6c9b1;
+
+  /* ── 边框 ── */
+  --border-light: #2b3730;
+  --border-default: #35433a;
+}

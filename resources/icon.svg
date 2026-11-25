@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="200" y1="200" x2="800" y2="800" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#c084fc"/>
+    </linearGradient>
+  </defs>
+
+  <!-- macOS-style rounded rectangle -->
+  <rect x="72" y="72" width="880" height="880" rx="200" fill="url(#bg)"/>
+
+  <!-- Stylized "N" letterform — three brush strokes -->
+  <!-- Left stem -->
+  <path d="M 300 280 L 300 720" stroke="url(#ink)" stroke-width="48" stroke-linecap="round"/>
+  <!-- Diagonal -->
+  <path d="M 300 280 L 680 680" stroke="url(#ink)" stroke-width="34" stroke-linecap="round"/>
+  <!-- Right stem -->
+  <path d="M 680 320 L 680 740" stroke="url(#ink)" stroke-width="44" stroke-linecap="round"/>
+
+  <!-- Ink dot accent -->
+  <circle cx="724" cy="296" r="22" fill="#c084fc" opacity="0.9"/>
+</svg>

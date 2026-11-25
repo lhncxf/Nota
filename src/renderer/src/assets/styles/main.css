@@ -1,0 +1,1337 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   Nota 设计系统
+   主题架构（预设 × 明暗 正交）：
+   - <html data-theme-preset="pine|steel">  → 配色预设，见 themes/*.css
+   - <html data-theme-mode="light|dark">    → 明暗模式
+   - 本文件只放：结构令牌（字号/间距/层级/布局）、与预设无关的共享颜色、
+     accent 派生色公式（color-mix）、组件样式。
+   新增一套主题：在 themes/ 下新建 CSS 定义基色即可，派生色自动跟随。
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ═══════════════════════════════════════════════════════════════════════
+   1. 字体声明
+   ═══════════════════════════════════════════════════════════════════════ */
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../fonts/JetBrainsMono-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../fonts/JetBrainsMono-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'LXGW WenKai';
+  src: url('../fonts/LXGWWenKai-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   2. 设计令牌 — 结构（与主题无关）+ 共享颜色（浅色默认值）
+   ═══════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* ── 字体（--font-body 为正文字体，用户可自定义；UI 界面用 --font-ui）── */
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  --font-body: "LXGW WenKai", "霞鹜文楷", "Noto Serif CJK SC", "PingFang SC", serif;
+  --font-code: "JetBrains Mono", "JetBrainsMono NF", "Fira Code", monospace;
+
+  /* ── 字号 ── */
+  --fs-28: 28px;
+  --fs-18: 18px;
+  --fs-16: 16px;
+  --fs-14: 14px;
+  --fs-13: 13px;
+  --fs-12: 12px;
+  --fs-11: 11px;
+  --fs-10: 10px;
+  --fs-8: 8px;
+
+  /* ── 间距 ── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* ── 层级 ── */
+  --z-base: 0;
+  --z-fab: 20;
+  --z-panel: 100;
+  --z-modal: 200;
+  --z-calendar: 500;
+  --z-context-overlay: 999;
+  --z-context-popup: 1000;
+  --z-password: 2000;
+  --z-dialog: 3000;
+  --z-toast: 10001;
+
+  /* ── 过渡 ── */
+  --transition-fast: 0.12s ease;
+  --transition-normal: 0.18s ease;
+  --transition-slow: 0.25s ease;
+  --transition-theme: background 0.3s ease, color 0.3s ease, border-color 0.3s ease;
+
+  /* ── 布局 ── */
+  --sidebar-width: 260px;
+  --titlebar-height: 38px;
+  --tabbar-height: 42px;
+  --content-max-width: 800px;
+
+  /* ── 圆角（胶囊形，与主题无关） ── */
+  --radius-full: 9999px;
+
+  /* ═══ accent 派生色 ═══
+     跟随当前预设的 --accent 自动计算，各主题无需重复定义。 */
+  --accent-light: color-mix(in srgb, var(--accent) 10%, transparent);
+  --accent-soft: color-mix(in srgb, var(--accent) 24%, transparent);
+  --bg-hover: color-mix(in srgb, var(--accent) 7%, transparent);
+  --bg-active: color-mix(in srgb, var(--accent) 12%, transparent);
+  --selection-bg: color-mix(in srgb, var(--accent) 18%, transparent);
+
+  /* ── 兼容别名（引用主题基色，自动跟随预设/明暗） ── */
+  --bg-primary: var(--bg-surface);
+  --bg-secondary: var(--bg-app);
+  --bg-tertiary: var(--bg-elevated);
+  --bg-editor: var(--bg-surface);
+  --border-color: var(--border-default);
+  --border-color-subtle: var(--border-light);
+
+  /* ── 文字（反白 / 强调色上的文字）── */
+  --text-inverse: #ffffff;
+  --text-white: #ffffff;
+  --text-white-dim-1: rgba(255, 255, 255, 0.65);
+  --text-white-dim-2: rgba(255, 255, 255, 0.75);
+  --text-white-dim-3: rgba(255, 255, 255, 0.50);
+  --text-on-accent: #ffffff;
+
+  /* ── 遮罩 / 浮层 ── */
+  --bg-overlay-dark: rgba(0, 0, 0, 0.85);
+  --bg-toolbar: rgba(30, 30, 30, 0.92);
+  --bg-toolbar-hover: rgba(255, 255, 255, 0.12);
+
+  /* ── 语义色 ── */
+  --danger: #d14343;
+  --danger-hover: #b83838;
+  --danger-light: rgba(209, 67, 67, 0.10);
+  --success: #3d8f50;
+  --warning: #c9a23b;
+  --color-yellow: #c9a23b;
+  --color-yellow-light: rgba(201, 162, 59, 0.15);
+
+  /* ── 代码块（浅色使用暖灰底色） ── */
+  --code-bg: #f4f3f0;
+  --code-fg: #1c1c1c;
+  --code-line: #e4e3e0;
+  --code-gutter: var(--text-tertiary);
+
+  /* ── 语法高亮（各预设共享） ── */
+  --syntax-keyword: #c678dd;
+  --syntax-string: #98c379;
+  --syntax-number: #d19a66;
+  --syntax-built-in: #e5c07b;
+  --syntax-tag: #c678dd;
+
+  /* ── Callout 颜色（各预设共享） ── */
+  --callout-note-border: #7cb6e0;
+  --callout-note-bg: rgba(124, 182, 224, 0.10);
+  --callout-note-bg-subtle: rgba(124, 182, 224, 0.05);
+  --callout-note-text: #3a7ab5;
+
+  --callout-tip-border: #6db58a;
+  --callout-tip-bg: rgba(109, 181, 138, 0.10);
+  --callout-tip-bg-subtle: rgba(109, 181, 138, 0.05);
+  --callout-tip-text: #3d7a55;
+
+  --callout-info-border: #81b9d4;
+  --callout-info-bg: rgba(129, 185, 212, 0.10);
+  --callout-info-bg-subtle: rgba(129, 185, 212, 0.05);
+  --callout-info-text: #3d7a99;
+
+  --callout-warning-border: #d4b87a;
+  --callout-warning-bg: rgba(212, 184, 122, 0.12);
+  --callout-warning-bg-subtle: rgba(212, 184, 122, 0.06);
+  --callout-warning-text: #8a7028;
+
+  --callout-danger-border: #e08882;
+  --callout-danger-bg: rgba(224, 136, 130, 0.10);
+  --callout-danger-bg-subtle: rgba(224, 136, 130, 0.05);
+  --callout-danger-text: #b8403a;
+
+  /* ── CodeMirror 编辑器颜色（引用 accent / 主题变量自动跟随） ── */
+  --cm-background: var(--bg-surface);
+  --cm-foreground: var(--text-primary);
+  --cm-line-highlight: color-mix(in srgb, var(--accent) 5%, transparent);
+  --cm-selection: var(--selection-bg);
+  --cm-cursor: var(--accent);
+  --cm-gutter: var(--text-tertiary);
+  --cm-gutter-bg: var(--bg-surface);
+  --cm-gutter-active: var(--text-secondary);
+  --cm-fold-bg: var(--bg-surface);
+  --cm-fold-hover: color-mix(in srgb, var(--accent) 8%, transparent);
+  --cm-search-match: color-mix(in srgb, var(--accent) 25%, transparent);
+  --cm-search-match-selected: color-mix(in srgb, var(--accent) 40%, transparent);
+  --cm-selection-match: var(--selection-bg);
+  /* CM 语法颜色（各预设共享） */
+  --cm-keyword: #c678dd;
+  --cm-string: #98c379;
+  --cm-number: #d19a66;
+  --cm-comment: #7a9380;
+  --cm-function: #61afef;
+  --cm-variable: #e06c75;
+  --cm-tag: #c678dd;
+  --cm-attribute: #56b6c2;
+  --cm-heading: var(--accent-hover);
+  --cm-link: var(--accent);
+  --cm-list: var(--text-primary);
+  --cm-def: #61afef;
+  --cm-meta: #e5c07b;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   3. 共享颜色的深色覆写（与预设无关，只随明暗变化）
+   双属性选择器保证优先级高于任一预设的浅色块，
+   又低于预设自己的深色块（themes/*.css 在本文件之后加载）。
+   ═══════════════════════════════════════════════════════════════════════ */
+
+html[data-theme-preset][data-theme-mode='dark'] {
+  /* ── accent 派生（深色下透明度略高） ── */
+  --accent-light: color-mix(in srgb, var(--accent) 12%, transparent);
+  --accent-soft: color-mix(in srgb, var(--accent) 25%, transparent);
+
+  /* ── 文字 ── */
+  --text-inverse: #151515;
+  --text-white-dim-1: rgba(255, 255, 255, 0.55);
+  --text-white-dim-2: rgba(255, 255, 255, 0.65);
+  --text-white-dim-3: rgba(255, 255, 255, 0.40);
+  --text-on-accent: #151515;
+
+  /* ── 遮罩 / 浮层 ── */
+  --bg-overlay-dark: rgba(0, 0, 0, 0.90);
+  --bg-toolbar: rgba(22, 22, 22, 0.95);
+  --bg-toolbar-hover: rgba(255, 255, 255, 0.08);
+
+  /* ── 语义色 ── */
+  --danger: #e07070;
+  --danger-hover: #c96060;
+  --danger-light: rgba(224, 112, 112, 0.12);
+  --success: #5ca86e;
+  --warning: #dab84d;
+  --color-yellow: #dab84d;
+  --color-yellow-light: rgba(218, 184, 77, 0.15);
+
+  /* ── 代码块 ── */
+  --code-bg: #1a1a1a;
+  --code-fg: #d4d4d2;
+  --code-line: #2e2e2e;
+
+  /* ── CM 语法中随明暗变化的 ── */
+  --cm-comment: #6b8a70;
+
+  /* ── Callout（深色下文字用边框色，保证可读） ── */
+  --callout-note-bg: rgba(124, 182, 224, 0.12);
+  --callout-note-bg-subtle: rgba(124, 182, 224, 0.06);
+  --callout-note-text: #7cb6e0;
+
+  --callout-tip-bg: rgba(109, 181, 138, 0.12);
+  --callout-tip-bg-subtle: rgba(109, 181, 138, 0.06);
+  --callout-tip-text: #6db58a;
+
+  --callout-info-bg: rgba(129, 185, 212, 0.12);
+  --callout-info-bg-subtle: rgba(129, 185, 212, 0.06);
+  --callout-info-text: #81b9d4;
+
+  --callout-warning-border: #dab84d;
+  --callout-warning-bg: rgba(218, 184, 77, 0.12);
+  --callout-warning-bg-subtle: rgba(218, 184, 77, 0.06);
+  --callout-warning-text: #dab84d;
+
+  --callout-danger-border: #e07070;
+  --callout-danger-bg: rgba(224, 112, 112, 0.12);
+  --callout-danger-bg-subtle: rgba(224, 112, 112, 0.06);
+  --callout-danger-text: #e07070;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   4. 全局重置
+   ═══════════════════════════════════════════════════════════════════════ */
+
+*,
+*::before,
+*::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body, #app {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: var(--fs-14);
+  background: var(--bg-app);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 表单元素继承字体 */
+input, textarea, button, select {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+/* 选中文本 */
+::selection {
+  background: var(--selection-bg);
+}
+
+/* 拖拽区域 */
+.drag-region {
+  -webkit-app-region: drag;
+}
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   5. 滚动条
+   ═══════════════════════════════════════════════════════════════════════ */
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.22);
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.38);
+  background-clip: padding-box;
+}
+
+/* 代码编辑器内滚动条 */
+.cm-editor ::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.18);
+  border: 1px solid transparent;
+  background-clip: padding-box;
+}
+
+.cm-editor ::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.32);
+  background-clip: padding-box;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   6. 共享组件类
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── 按钮 ── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: var(--text-inverse);
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover);
+}
+
+.btn-secondary {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.btn-secondary:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.btn-ghost:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.btn-sm {
+  padding: 5px 10px;
+  font-size: var(--fs-12);
+  border-radius: var(--radius-sm);
+}
+
+.btn-xs {
+  padding: 3px 8px;
+  font-size: var(--fs-11);
+  border-radius: var(--radius-xs);
+}
+
+/* ── 输入框 ── */
+.input {
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 1.5px solid var(--border-color);
+  border-radius: 9px;
+  font-size: var(--fs-14);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-light);
+}
+
+.input::placeholder {
+  color: var(--text-tertiary);
+}
+
+/* 带搜索图标的输入框 */
+.search-input-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.search-input-icon {
+  position: absolute;
+  left: 10px;
+  pointer-events: none;
+  color: var(--text-tertiary);
+  z-index: 1;
+}
+
+.search-input-wrapper .input {
+  padding-left: 32px;
+}
+
+/* ── 模态框 ── */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--bg-overlay);
+  backdrop-filter: blur(8px) saturate(1.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: var(--modal-z, 200);
+  animation: modalFadeIn 0.18s ease;
+}
+
+.modal-overlay--top {
+  align-items: flex-start;
+  padding: 9vh 20px 20px;
+}
+
+.modal-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color-subtle);
+  border-radius: 16px;
+  box-shadow: var(--shadow-modal);
+  display: flex;
+  flex-direction: column;
+  animation: modalSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+.modal-panel--scroll {
+  overflow: hidden;
+}
+
+.modal-panel--dialog {
+  padding: 20px 24px;
+}
+
+.modal-panel--content {
+  padding: 24px;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-light);
+  flex-shrink: 0;
+}
+
+.modal-header h2,
+.modal-title {
+  font-size: var(--fs-16);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.modal-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+  transition: all var(--transition-fast);
+}
+
+.modal-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.modal-body {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+@keyframes modalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ── 卡片 ── */
+.card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  transition: all var(--transition-normal);
+}
+
+.card:hover {
+  box-shadow: var(--shadow-sm);
+}
+
+/* ── 标签/chip ── */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  background: var(--accent-light);
+  color: var(--accent);
+  transition: all var(--transition-fast);
+}
+
+.tag:hover {
+  background: var(--accent);
+  color: var(--text-inverse);
+}
+
+/* ── 右键菜单 ── */
+.context-menu {
+  position: fixed;
+  min-width: 160px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  padding: 5px;
+  z-index: 1000;
+  animation: contextSlideIn 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes contextSlideIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.context-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 31px;
+  padding: 6px 10px;
+  font-size: var(--fs-12);
+  color: var(--text-primary);
+  border-radius: 7px;
+  transition: background 0.08s ease;
+  text-align: left;
+}
+
+.context-item:hover {
+  background: var(--bg-hover);
+}
+
+.context-item.danger {
+  color: var(--danger);
+}
+
+.context-item.danger:hover {
+  background: var(--danger-light);
+}
+
+.context-divider {
+  height: 1px;
+  background: var(--border-light);
+  margin: 4px 8px;
+}
+
+/* ── 空状态 ── */
+.pane-empty {
+  padding: 16px;
+  text-align: center;
+  color: var(--text-tertiary);
+  font-size: var(--fs-12);
+  opacity: 0.7;
+}
+
+.pane-loading {
+  padding: 16px;
+  text-align: center;
+  color: var(--text-tertiary);
+  font-size: var(--fs-12);
+  opacity: 0.7;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   7. Vue 过渡动画
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity var(--transition-normal);
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
+.slide-enter-active,
+.slide-leave-active {
+  transition: transform var(--transition-normal), opacity var(--transition-normal);
+}
+
+.slide-enter-from {
+  transform: translateX(-10px);
+  opacity: 0;
+}
+
+.slide-leave-to {
+  transform: translateX(10px);
+  opacity: 0;
+}
+
+.scale-enter-active,
+.scale-leave-active {
+  transition: transform var(--transition-normal), opacity var(--transition-normal);
+}
+
+.scale-enter-from,
+.scale-leave-to {
+  transform: scale(0.95);
+  opacity: 0;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   8. CodeMirror 编辑器主题
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.cm-editor {
+  background-color: var(--cm-background) !important;
+}
+
+.cm-content {
+  background-color: transparent !important;
+  color: var(--cm-foreground) !important;
+}
+
+.cm-focused {
+  outline: none !important;
+}
+
+.cm-selectionBackground {
+  background-color: var(--cm-selection) !important;
+}
+
+.cm-cursorLayer .cm-cursor {
+  border-left-color: var(--cm-cursor) !important;
+}
+
+.cm-line {
+  padding: 0 16px;
+}
+
+.cm-gutters {
+  background-color: var(--cm-gutter-bg) !important;
+  border-color: var(--cm-gutter-bg) !important;
+  color: var(--cm-gutter) !important;
+}
+
+.cm-lineNumbers .cm-gutterElement {
+  color: var(--cm-gutter) !important;
+}
+
+.cm-activeLineGutter {
+  color: var(--cm-gutter-active) !important;
+  font-weight: 500;
+  background-color: var(--cm-line-highlight) !important;
+}
+
+.cm-activeLine {
+  background-color: var(--cm-line-highlight) !important;
+}
+
+.cm-searchMatch {
+  background-color: var(--cm-search-match) !important;
+}
+
+.cm-searchMatch-selected {
+  background-color: var(--cm-search-match-selected) !important;
+}
+
+.cm-selectionMatch {
+  background-color: var(--cm-selection-match) !important;
+}
+
+/* 语法高亮 */
+.cm-keyword { color: var(--cm-keyword) !important; }
+.cm-string { color: var(--cm-string) !important; }
+.cm-number { color: var(--cm-number) !important; }
+.cm-comment { color: var(--cm-comment) !important; font-style: italic; }
+.cm-function { color: var(--cm-function) !important; }
+.cm-variable { color: var(--cm-variable) !important; }
+.cm-variableName { color: var(--cm-variable) !important; }
+.cm-property { color: var(--cm-variable) !important; }
+.cm-operator { color: var(--cm-foreground) !important; }
+
+/* Markdown 语法 */
+.cm-header { color: var(--cm-heading) !important; font-weight: 600; }
+.cm-link { color: var(--cm-link) !important; text-decoration: underline; }
+.cm-strong { font-weight: 700; }
+.cm-em { font-style: italic; }
+.cm-quote { color: var(--cm-comment) !important; }
+.cm-list-1, .cm-list-2, .cm-list-3 { color: var(--cm-list) !important; }
+.cm-meta { color: var(--cm-tag) !important; }
+.cm-attribute { color: var(--cm-attribute) !important; }
+.cm-code { font-family: var(--font-code) !important; }
+
+/* 搜索高亮 */
+mark.search-hl {
+  background-color: var(--accent-light) !important;
+  color: var(--accent) !important;
+  border-radius: var(--radius-xs);
+  padding: 0 1px;
+  font-weight: 500;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   9. Prose 预览（笔记正文渲染）
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.prose-preview {
+  max-width: 72ch;
+  margin: 0 auto;
+  padding: 42px clamp(24px, 4vw, 56px) 64px;
+  min-height: 100%;
+  font-family: var(--font-body);
+  font-size: var(--editor-font-size, 15px);
+  line-height: 1.85;
+  letter-spacing: 0.01em;
+  color: var(--text-primary);
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg-surface);
+}
+
+.prose-preview > * + * {
+  margin-top: 1em;
+}
+
+/* ── 标题 ── */
+.prose-preview h1 {
+  font-size: 1.85em;
+  font-weight: 700;
+  margin: 0.9em 0 0.5em;
+  line-height: 1.3;
+  color: var(--text-primary);
+  border-bottom: 1.5px solid var(--border-default);
+  padding-bottom: 0.35em;
+  letter-spacing: -0.025em;
+}
+
+.prose-preview h2 {
+  font-size: 1.5em;
+  font-weight: 700;
+  margin: 1em 0 0.5em;
+  line-height: 1.3;
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-light);
+  padding-bottom: 0.3em;
+  letter-spacing: -0.025em;
+}
+
+.prose-preview h3 {
+  font-size: 1.25em;
+  font-weight: 700;
+  margin: 1em 0 0.5em;
+  line-height: 1.3;
+  color: var(--text-primary);
+  padding-left: 13px;
+  border-left: 2px solid var(--accent);
+  letter-spacing: -0.025em;
+}
+
+.prose-preview h4 {
+  font-size: 1.1em;
+  font-weight: 600;
+  margin: 1em 0 0.5em;
+  line-height: 1.3;
+  color: var(--text-primary);
+  letter-spacing: -0.025em;
+}
+
+.prose-preview h5 {
+  font-size: 1em;
+  font-weight: 600;
+  margin: 1em 0 0.5em;
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+.prose-preview h6 {
+  font-size: 0.95em;
+  font-weight: 600;
+  margin: 1em 0 0.5em;
+  line-height: 1.3;
+  color: var(--text-tertiary);
+}
+
+/* ── 段落 & 列表 ── */
+.prose-preview p {
+  margin-bottom: 0.8em;
+}
+
+.prose-preview ul,
+.prose-preview ol {
+  padding-left: 24px;
+}
+
+.prose-preview li {
+  margin: 2px 0;
+  line-height: 1.7;
+}
+
+/* ── 行内代码 ── */
+.prose-preview > p code,
+.prose-preview > ul code,
+.prose-preview > ol code,
+.prose-preview > blockquote code,
+.prose-preview > table code,
+.prose-preview li code,
+.prose-preview td code,
+.prose-preview th code,
+.prose-preview h1 code,
+.prose-preview h2 code,
+.prose-preview h3 code,
+.prose-preview h4 code,
+.prose-preview h5 code,
+.prose-preview h6 code {
+  font-family: var(--font-code);
+  font-size: 0.88em;
+  color: var(--accent);
+  background: var(--accent-light);
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+}
+
+/* ── 代码块 ── */
+.prose-preview pre {
+  border-radius: 10px;
+  border: 1px solid var(--border-light);
+  background: var(--code-bg);
+  margin: 12px 0;
+  padding: 16px 20px;
+  overflow-x: auto;
+}
+
+.prose-preview pre code {
+  display: block;
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 0.875em;
+  line-height: 1.7;
+  font-family: var(--font-code);
+  color: var(--code-fg);
+}
+
+.prose-preview .hljs {
+  background: transparent;
+  color: var(--code-fg);
+}
+
+/* highlight.js 语法颜色 */
+.prose-preview .hljs-comment,
+.prose-preview .hljs-quote {
+  color: var(--cm-comment);
+  font-style: italic;
+}
+
+.prose-preview .hljs-keyword,
+.prose-preview .hljs-selector-tag,
+.prose-preview .hljs-type {
+  color: var(--cm-keyword);
+}
+
+.prose-preview .hljs-string,
+.prose-preview .hljs-addition {
+  color: var(--cm-string);
+}
+
+.prose-preview .hljs-number,
+.prose-preview .hljs-literal {
+  color: var(--cm-number);
+}
+
+.prose-preview .hljs-built_in,
+.prose-preview .hljs-symbol {
+  color: var(--syntax-built-in);
+}
+
+.prose-preview .hljs-attr,
+.prose-preview .hljs-variable,
+.prose-preview .hljs-template-variable {
+  color: var(--cm-variable);
+}
+
+.prose-preview .hljs-title,
+.prose-preview .hljs-section {
+  color: var(--cm-def);
+  font-weight: bold;
+}
+
+.prose-preview .hljs-deletion {
+  color: var(--danger);
+}
+
+.prose-preview .hljs-meta {
+  color: var(--cm-meta);
+}
+
+.prose-preview .hljs-link {
+  color: var(--cm-link);
+  text-decoration: underline;
+}
+
+.prose-preview .hljs-name,
+.prose-preview .hljs-tag {
+  color: var(--cm-tag);
+}
+
+/* ── 代码块外框 + 头部 ── */
+.code-block-wrapper {
+  margin: 0.9em 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--code-bg);
+  font-family: var(--font-code);
+  border: 1px solid var(--border-light);
+}
+
+.code-block-wrapper code,
+.code-block-body code,
+.code-block-body .hljs {
+  background: transparent !important;
+  color: var(--code-fg) !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+}
+
+.code-block-header {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 14px;
+  background: transparent;
+  transition: opacity 0.2s;
+}
+
+.code-block-copy {
+  margin-left: auto;
+  background: none;
+  border: none;
+  color: var(--code-gutter);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: var(--radius-xs);
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s;
+}
+
+.code-block-header:hover .code-block-copy {
+  opacity: 1;
+}
+
+.code-block-copy:hover {
+  color: var(--code-fg);
+}
+
+.code-block-copy.copied {
+  opacity: 1;
+  color: var(--cm-string);
+}
+
+.code-block-lang {
+  font-family: var(--font-code);
+  font-size: 0.8em;
+  color: var(--code-fg);
+  opacity: 0.6;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.code-block-body .hljs-pre {
+  border: none;
+  border-radius: 0;
+  margin: 0;
+  padding: 4px 20px 16px 20px;
+  background: var(--code-bg);
+  overflow-x: auto;
+}
+
+.code-block-body .hljs-ln {
+  display: inline-block;
+  width: 2.5em;
+  padding-right: 0.8em;
+  margin-right: 0.8em;
+  text-align: right;
+  color: var(--code-gutter);
+  user-select: none;
+  opacity: 0.5;
+  flex-shrink: 0;
+  border-right: 1px solid var(--code-line);
+}
+
+.code-block-body .hljs-cl {
+  display: inline;
+}
+
+.code-block-body .hljs-pre code {
+  display: block;
+  font-size: 0.875em;
+  line-height: 1.7;
+}
+
+/* ── 引用 ── */
+.prose-preview blockquote {
+  border-left: 2px solid var(--accent);
+  padding: 12px 16px;
+  margin: 12px 0;
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+/* ── 表格 ── */
+.prose-preview table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  margin: 12px 0;
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+  overflow: hidden;
+  font-size: 1em;
+}
+
+.prose-preview th,
+.prose-preview td {
+  border-bottom: 1px solid var(--border-light);
+  border-right: 1px solid var(--border-light);
+  padding: 9px 14px;
+}
+
+.prose-preview th:last-child,
+.prose-preview td:last-child {
+  border-right: none;
+}
+
+.prose-preview tr:last-child td {
+  border-bottom: none;
+}
+
+.prose-preview th {
+  background: var(--bg-elevated);
+  font-weight: 600;
+  color: var(--text-primary);
+  font-size: 0.95em;
+}
+
+.prose-preview tbody tr:hover td {
+  background: var(--bg-hover);
+}
+
+/* ── 链接 ── */
+.prose-preview a {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid var(--accent-soft);
+  transition: border-color 0.15s ease;
+}
+
+.prose-preview a:hover {
+  border-bottom-color: var(--accent);
+}
+
+.prose-preview .external-link-icon {
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+/* ── 分割线 ── */
+.prose-preview hr {
+  border: none;
+  height: 1px;
+  background: var(--border-light);
+  margin: 2em 0;
+}
+
+/* ── 强调 ── */
+.prose-preview strong {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* ── 图片 & 媒体 ── */
+.prose-preview img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+  margin: 12px 0;
+  box-shadow: var(--shadow-xs);
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.prose-preview img:hover {
+  opacity: 0.85;
+}
+
+.prose-preview video {
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+  margin: 12px 0;
+}
+
+.prose-preview .prose-media-video {
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+  margin: 12px 0;
+}
+
+.prose-preview .prose-media-audio {
+  width: 100%;
+  max-width: 500px;
+  margin: 12px 0;
+}
+
+.prose-preview input[type="checkbox"] {
+  accent-color: var(--accent);
+  margin-right: 6px;
+}
+
+/* ── Mermaid ── */
+.prose-preview :deep(.mermaid) {
+  margin: 16px 0;
+  text-align: center;
+  overflow-x: auto;
+}
+
+.prose-preview :deep(.mermaid svg) {
+  max-width: 100%;
+  height: auto;
+}
+
+/* ── KaTeX ── */
+.prose-preview :deep(.katex-display) {
+  margin: 16px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.prose-preview :deep(.katex) {
+  font-size: 1.1em;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   10. Callout 块样式
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.callout {
+  margin: 12px 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid;
+}
+
+.callout-header {
+  padding: 8px 14px;
+  font-size: 1em;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.callout-body {
+  padding: 8px 14px 12px;
+  font-size: 1em;
+  line-height: 1.7;
+  color: var(--text-primary);
+}
+
+.callout-body > :first-child { margin-top: 0; }
+.callout-body > :last-child { margin-bottom: 0; }
+
+.callout-note {
+  border-color: var(--callout-note-border);
+}
+.callout-note .callout-header {
+  background: var(--callout-note-bg);
+  color: var(--callout-note-text);
+}
+.callout-note .callout-body {
+  background: var(--callout-note-bg-subtle);
+}
+
+.callout-tip {
+  border-color: var(--callout-tip-border);
+}
+.callout-tip .callout-header {
+  background: var(--callout-tip-bg);
+  color: var(--callout-tip-text);
+}
+.callout-tip .callout-body {
+  background: var(--callout-tip-bg-subtle);
+}
+
+.callout-info {
+  border-color: var(--callout-info-border);
+}
+.callout-info .callout-header {
+  background: var(--callout-info-bg);
+  color: var(--callout-info-text);
+}
+.callout-info .callout-body {
+  background: var(--callout-info-bg-subtle);
+}
+
+.callout-warning {
+  border-color: var(--callout-warning-border);
+}
+.callout-warning .callout-header {
+  background: var(--callout-warning-bg);
+  color: var(--callout-warning-text);
+}
+.callout-warning .callout-body {
+  background: var(--callout-warning-bg-subtle);
+}
+
+.callout-danger {
+  border-color: var(--callout-danger-border);
+}
+.callout-danger .callout-header {
+  background: var(--callout-danger-bg);
+  color: var(--callout-danger-text);
+}
+.callout-danger .callout-body {
+  background: var(--callout-danger-bg-subtle);
+}

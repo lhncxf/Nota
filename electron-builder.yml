@@ -1,0 +1,26 @@
+mac:
+  target:
+    - target: dir
+      arch:
+        - arm64
+    - target: dmg
+      arch:
+        - arm64
+  category: public.app-category.productivity
+  icon: resources/icon.png
+  identity: null
+  fileAssociations:
+    - ext: md
+      name: Markdown
+      role: Editor
+appId: com.nota.app
+productName: Nota
+directories:
+  buildResources: resources
+asarUnpack:
+  - node_modules/node-pty/**
+files:
+  - out/**/*
+  - "!node_modules/{electron,electron-builder,electron-vite,typescript,vite,@electron,@vitest,vue-tsc,eslint,prettier,stylelint}"
+  - "!node_modules/.pnpm/{electron@*,electron-builder@*,app-builder-bin@*,electron-winstaller@*,7zip-bin@*,typescript@*,vite@*,@electron+*}"
+
