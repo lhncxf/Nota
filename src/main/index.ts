@@ -148,7 +148,8 @@ app.whenReady().then(() => {
       '.flac': 'audio/flac', '.aac': 'audio/aac', '.m4a': 'audio/mp4',
       '.pdf': 'application/pdf', '.epub': 'application/epub+zip',
       '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
-      '.gif': 'image/gif', '.webp': 'image/webp'
+      '.gif': 'image/gif', '.webp': 'image/webp',
+      '.svg': 'image/svg+xml', '.bmp': 'image/bmp', '.ico': 'image/x-icon'
     }
     const ext = extname(fullPath).toLowerCase()
     const contentType = mimeMap[ext] || 'application/octet-stream'
