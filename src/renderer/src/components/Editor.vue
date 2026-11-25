@@ -13,7 +13,7 @@
           <div class="editor-main-body" :class="editorMainBodyClass">
             <div class="editor-content" :style="editorContentStyle">
               <EditorToolbar :editor-ref="sourceEditorRef" />
-              <SourceEditor ref="sourceEditorRef" v-model="sourceText" :editor-theme="settingsStore.activeEditorTheme()" :typewriterMode="!!focusMode" @scroll="onEditorScroll" @cursor="onCursorChange" />
+              <SourceEditor ref="sourceEditorRef" v-model="sourceText" :editor-theme="settingsStore.activeEditorTheme()" :typewriterMode="!!focusMode" :live="settingsStore.editorMode === 'live'" :note-path="tabStore.activeTab?.path || ''" @scroll="onEditorScroll" @cursor="onCursorChange" />
             </div>
             <div v-if="showPreview" class="editor-divider" :class="dividerClass" :style="{ order: 1 }" @mousedown="startDrag"></div>
             <div v-if="showPreview" class="preview-panel" ref="previewPanelRef" @click="handlePreviewClick" @scroll="onPreviewScroll" :style="previewPanelStyle">
@@ -167,82 +167,10 @@ import { useSearchStore } from '@/stores/search'
 import { showToast } from '@/utils/toast'
 import { requestPasswordModal } from '@/composables/usePasswordModal'
 import ePub from 'epubjs'
-import { marked } from 'marked'
-import hljs from 'highlight.js/lib/core'
 import 'highlight.js/styles/github.css'
-import katex from 'katex'
 import 'katex/dist/katex.min.css'
-import javascript from 'highlight.js/lib/languages/javascript'
-import typescript from 'highlight.js/lib/languages/typescript'
-import python from 'highlight.js/lib/languages/python'
-import css from 'highlight.js/lib/languages/css'
-import xml from 'highlight.js/lib/languages/xml'
-import json from 'highlight.js/lib/languages/json'
-import bash from 'highlight.js/lib/languages/bash'
-import sql from 'highlight.js/lib/languages/sql'
-import markdown from 'highlight.js/lib/languages/markdown'
-import yaml from 'highlight.js/lib/languages/yaml'
-import java from 'highlight.js/lib/languages/java'
-import c from 'highlight.js/lib/languages/c'
-import cpp from 'highlight.js/lib/languages/cpp'
-import go from 'highlight.js/lib/languages/go'
-import rust from 'highlight.js/lib/languages/rust'
-import shell from 'highlight.js/lib/languages/shell'
-import ini from 'highlight.js/lib/languages/ini'
-import diff from 'highlight.js/lib/languages/diff'
-
-hljs.registerLanguage('javascript', javascript)
-hljs.registerLanguage('js', javascript)
-hljs.registerLanguage('typescript', typescript)
-hljs.registerLanguage('ts', typescript)
-hljs.registerLanguage('python', python)
-hljs.registerLanguage('py', python)
-hljs.registerLanguage('css', css)
-hljs.registerLanguage('html', xml)
-hljs.registerLanguage('xml', xml)
-hljs.registerLanguage('json', json)
-hljs.registerLanguage('bash', bash)
-hljs.registerLanguage('sh', shell)
-hljs.registerLanguage('shell', shell)
-hljs.registerLanguage('sql', sql)
-hljs.registerLanguage('markdown', markdown)
-hljs.registerLanguage('md', markdown)
-hljs.registerLanguage('yaml', yaml)
-hljs.registerLanguage('yml', yaml)
-hljs.registerLanguage('java', java)
-hljs.registerLanguage('c', c)
-hljs.registerLanguage('cpp', cpp)
-hljs.registerLanguage('go', go)
-hljs.registerLanguage('rust', rust)
-hljs.registerLanguage('ini', ini)
-hljs.registerLanguage('diff', diff)
-
-marked.use({
-  renderer: {
-    heading({ text, depth }: { text: string; depth: number }) {
-      const id = text.toLowerCase().replace(/[^\w\u4e00-\u9fff]+/g, '-').replace(/^-|-$/g, '')
-      return `<h${depth} id="${id}">${text}</h${depth}>\n`
-    },
-    code({ text, lang }: { text: string; lang?: string }) {
-      if (lang === 'mermaid') {
-        return `<pre class="mermaid">${text}</pre>`
-      }
-      const language = lang && hljs.getLanguage(lang) ? lang : ''
-      const label = lang || ''
-      const header = label
-        ? `<div class="code-block-header"><span class="code-block-lang">${label}</span><button class="code-block-copy" title="复制代码"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></div>`
-        : ''
-      if (language) {
-        const highlighted = hljs.highlight(text, { language }).value
-        const numbered = wrapCodeLines(highlighted)
-        return `<div class="code-block-wrapper">${header}<div class="code-block-body"><pre class="hljs-pre"><code class="hljs language-${language}">${numbered}</code></pre></div></div>`
-      }
-      const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      const numbered = wrapCodeLines(escaped)
-      return `<div class="code-block-wrapper">${header}<div class="code-block-body"><pre class="hljs-pre"><code>${numbered}</code></pre></div></div>`
-    }
-  }
-})
+import { renderMarkdownHtml, renderPreviewMermaid } from '@/utils/markdown/render'
+import { mdAssetsToRelativePaths, getExt } from '@/utils/markdown/media'
 
 defineProps<{ focusMode?: boolean }>()
 
@@ -381,195 +309,7 @@ function startDrag(e: MouseEvent) {
 
 const previewHtml = ref('')
 
-const MEDIA_VIDEO_EXTS = ['mp4', 'mov', 'avi', 'mkv', 'webm']
-const MEDIA_AUDIO_EXTS = ['mp3', 'wav', 'ogg', 'flac', 'aac', 'm4a']
-
-function wrapCodeLines(html: string): string {
-  const lines = html.split('\n')
-  return lines.map((line, i) =>
-    `<span class="hljs-ln">${i + 1}</span><span class="hljs-cl">${line || ' '}</span>`
-  ).join('\n')
-}
-
-function getFaviconSrc(url: string): string {
-  try {
-    const domain = new URL(url).hostname
-    return `https://www.google.com/s2/favicons?domain=${domain}&sz=16`
-  } catch {
-    return ''
-  }
-}
-
-function resolveRelativeSrc(src: string): string {
-  if (src.startsWith('http') || src.startsWith('data:') || src.startsWith('nota-vault://')) return src
-  const basePath = src.split(/[?#]/)[0]
-  if (basePath.startsWith('assets/')) {
-    return 'nota-vault://' + basePath
-  }
-  const tab = tabStore.activeTab
-  const noteDir = tab?.path.includes('/') ? tab.path.substring(0, tab.path.lastIndexOf('/')) : ''
-  const parts = noteDir.split('/')
-  const upMatches = basePath.match(/^(\.\.\/)+/)
-  const upCount = upMatches ? upMatches[0].length / 3 : 0
-  const cleanSrc = basePath.replace(/^(\.\.\/)+/, '')
-  const baseParts = parts.slice(0, parts.length - upCount)
-  const vaultRelative = [...baseParts, ...cleanSrc.split('/')].join('/')
-  return 'nota-vault://' + vaultRelative
-}
-
-function parseImgQueryParams(src: string): { baseSrc: string; params: Record<string, string> } {
-  const qIdx = src.indexOf('?')
-  if (qIdx === -1) return { baseSrc: src, params: {} }
-  const baseSrc = src.substring(0, qIdx)
-  const query = src.substring(qIdx + 1).replace(/&amp;/g, '&')
-  const params: Record<string, string> = {}
-  for (const pair of query.split('&')) {
-    const eqIdx = pair.indexOf('=')
-    if (eqIdx > 0) {
-      params[pair.substring(0, eqIdx)] = decodeURIComponent(pair.substring(eqIdx + 1))
-    }
-  }
-  return { baseSrc, params }
-}
-
-function ensureCssUnit(v: string): string {
-  return /^\d+(\.\d+)?$/.test(v) ? v + 'px' : v
-}
-
-function buildImgStyleFromParams(params: Record<string, string>): string {
-  const parts: string[] = []
-  const hasW = 'w' in params
-  const hasH = 'h' in params
-  if (hasW) parts.push(`width: ${ensureCssUnit(params.w)}`)
-  else if (hasH) parts.push('width: 100%')
-  if (hasH) parts.push(`height: ${ensureCssUnit(params.h)}`)
-  else if (hasW) parts.push('height: 100%')
-  if ('fit' in params && params.fit) parts.push(`object-fit: ${params.fit}`)
-  if ('pos' in params && params.pos) parts.push(`object-position: ${params.pos.replace(/-/g, ' ')}`)
-  return parts.length ? `style="${parts.join('; ')}"` : ''
-}
-
-function resolveMediaSrc(html: string): string {
-  html = html.replace(/<(img|video|audio|source)([^>]*\ssrc=["'])([^"']+)(["'][^>]*)>/gi, (full, tag, pre, src, post) => {
-    if (tag === 'img') {
-      const { baseSrc, params } = parseImgQueryParams(src)
-      const resolved = resolveRelativeSrc(baseSrc)
-      const styleAttr = buildImgStyleFromParams(params)
-      const ext = baseSrc.split('.').pop()?.toLowerCase() || ''
-      if (MEDIA_VIDEO_EXTS.includes(ext)) {
-        return `<video controls preload="metadata" class="prose-media-video"${pre}${resolved}${post}${styleAttr ? ' ' + styleAttr : ''}>`
-      }
-      if (MEDIA_AUDIO_EXTS.includes(ext)) {
-        return `<audio controls preload="metadata" class="prose-media-audio"${pre}${resolved}${post}>`
-      }
-      return `<img${pre}${resolved}${post}${styleAttr ? ' ' + styleAttr : ''}>`
-    }
-    if (src.startsWith('http') || src.startsWith('data:') || src.startsWith('nota-vault://')) return full
-    return `<${tag}${pre}${resolveRelativeSrc(src)}${post}>`
-  })
-  html = html.replace(/<a\s[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (full, href, text) => {
-    try {
-      const { baseSrc: rawSrc, params } = parseImgQueryParams(href)
-      const ext = rawSrc.split('.').pop()?.toLowerCase() || ''
-      const resolved = resolveRelativeSrc(rawSrc)
-      if (MEDIA_VIDEO_EXTS.includes(ext)) {
-        return `<video controls preload="metadata" class="prose-media-video" src="${resolved}"${buildImgStyleFromParams(params) ? ' ' + buildImgStyleFromParams(params) : ''}></video>`
-      }
-      if (MEDIA_AUDIO_EXTS.includes(ext)) {
-        return `<audio controls preload="metadata" class="prose-media-audio" src="${resolved}"></audio>`
-      }
-      if (href.startsWith('http://') || href.startsWith('https://')) {
-        const favicon = getFaviconSrc(href)
-        const iconHtml = favicon ? `<img src="${favicon}" alt="" class="external-link-icon" width="14" height="14" loading="lazy">` : ''
-        return `<a href="${href}" class="external-link">${iconHtml}${text}</a>`
-      }
-    } catch {}
-    return full
-  })
-  return html
-}
-
-function resolveCallouts(html: string): string {
-  const ICONS: Record<string, string> = {
-    note: '📋', tip: '💡', info: 'ℹ️', warning: '⚠️', danger: '⚡'
-  }
-  return html.replace(/<blockquote>([\s\S]*?)<\/blockquote>/gi, (full, inner) => {
-    const typeMatch = inner.match(/\[!(note|tip|info|warning|danger)\]\s*/i)
-    if (!typeMatch) return full
-    const type = typeMatch[1].toLowerCase()
-
-    const afterTag = inner.slice(typeMatch.index + typeMatch[0].length)
-    const firstNewline = afterTag.indexOf('\n')
-    const rawTitle = firstNewline === -1 ? afterTag : afterTag.slice(0, firstNewline)
-    const title = rawTitle.replace(/<[^>]*>/g, '').trim() || type
-
-    const bodyHtml = inner.slice(typeMatch.index + typeMatch[0].length).replace(/^[^\n]*\n?/, '')
-    return `<div class="callout callout-${type}"><div class="callout-header">${ICONS[type]} ${title}</div><div class="callout-body">${bodyHtml || ''}</div></div>`
-  })
-}
-
 let previewTimer: ReturnType<typeof setTimeout> | null = null
-
-function renderMath(html: string): string {
-  const preserved: string[] = []
-  let idx = 0
-
-  // 保护 pre/mermaid 和 code 块
-  html = html.replace(/<(pre|code)\b[^>]*>[\s\S]*?<\/\1>/gi, (m) => {
-    const key = `__MATH_PRESERVE_${idx++}__`
-    preserved.push(m)
-    return key
-  })
-
-  // 块级公式 $$...$$
-  html = html.replace(/\$\$([\s\S]*?)\$\$/g, (_, math: string) => {
-    try {
-      return katex.renderToString(math.trim(), { displayMode: true, throwOnError: false })
-    } catch {
-      return _
-    }
-  })
-
-  // 行内公式 $...$（不跨行，不跟数字）
-  html = html.replace(/\$(?!\d)([^$\n]+?)(?<!\s)\$/g, (_, math: string) => {
-    try {
-      return katex.renderToString(math, { displayMode: false, throwOnError: false })
-    } catch {
-      return _
-    }
-  })
-
-  // 恢复保护块
-  for (let i = 0; i < preserved.length; i++) {
-    html = html.replace(`__MATH_PRESERVE_${i}__`, preserved[i])
-  }
-
-  return html
-}
-
-let mermaidInitialized = false
-
-async function renderMermaidDiagrams() {
-  if (!previewPanelRef.value) return
-  const els = previewPanelRef.value.querySelectorAll<HTMLElement>('.mermaid')
-  if (els.length === 0) return
-
-  try {
-    const mermaid = await import('mermaid')
-    if (!mermaidInitialized) {
-      const isDark = settingsStore.theme === 'dark'
-      mermaid.default.initialize({
-        startOnLoad: false,
-        theme: isDark ? 'dark' : 'default',
-        securityLevel: 'sandbox'
-      })
-      mermaidInitialized = true
-    }
-    await mermaid.default.run({ nodes: [...els] })
-  } catch {
-    // mermaid rendering failed silently
-  }
-}
 
 function updatePreview() {
   if (previewTimer) clearTimeout(previewTimer)
@@ -580,27 +320,16 @@ function updatePreview() {
       return
     }
     try {
-      let html = await marked(body)
-      html = resolveMediaSrc(html)
-      html = resolveCallouts(html)
-      html = renderMath(html)
-      previewHtml.value = html
+      const notePath = tabStore.activeTab?.path || ''
+      previewHtml.value = await renderMarkdownHtml(body, notePath)
       await nextTick()
-      renderMermaidDiagrams()
+      if (previewPanelRef.value) {
+        renderPreviewMermaid(previewPanelRef.value, settingsStore.activeEditorTheme())
+      }
     } catch {
       previewHtml.value = ''
     }
   }, 150)
-}
-
-function mdAssetsToRelativePaths(md: string, notePath: string): string {
-  const noteDir = notePath.includes('/') ? notePath.substring(0, notePath.lastIndexOf('/')) : ''
-  const depth = noteDir ? noteDir.split('/').length : 0
-  if (depth === 0) return md
-  const prefix = '../'.repeat(depth)
-  return md
-    .replace(/(\[[^\]]*\]\()assets\//g, `$1${prefix}assets/`)
-    .replace(/(!\[[^\]]*\]\()assets\//g, `$1${prefix}assets/`)
 }
 
 let fileSeq = 0
@@ -747,10 +476,6 @@ const wordCount = computed(() => {
 })
 
 const PREVIEWABLE_MEDIA = ['pdf', 'epub']
-
-function getExt(path: string): string {
-  return path.split('.').pop()?.toLowerCase() || ''
-}
 
 async function resolveToVaultRelative(href: string): Promise<string> {
   const tab = tabStore.activeTab
@@ -1479,10 +1204,6 @@ watch(() => searchStore.navigateTo, (nav) => {
   searchStore.navigateTo = null
   tryApplyScroll()
 }, { deep: true, immediate: true })
-
-watch(() => settingsStore.theme, () => {
-  mermaidInitialized = false
-})
 
 function handleSaveNote() {
   if (saveTimer) {

@@ -14,6 +14,7 @@
     "pack:dmg": "pnpm build && electron-builder --mac"
   },
   "dependencies": {
+    "@lezer/markdown": "1.6.3",
     "gray-matter": "^4.0.3",
     "marked": "^15.0.12"
   },

@@ -9,6 +9,10 @@ function normalizePreset(value: unknown): ThemePreset {
   return THEME_PRESETS.includes(value as ThemePreset) ? (value as ThemePreset) : 'pine'
 }
 
+function normalizeEditorMode(value: unknown): 'source' | 'live' {
+  return value === 'source' ? 'source' : 'live'
+}
+
 export const useSettingsStore = defineStore('settings', () => {
   const theme = ref<ThemeMode>('auto')
   const themePreset = ref<ThemePreset>('pine')
@@ -18,6 +22,8 @@ export const useSettingsStore = defineStore('settings', () => {
   const vaultPath = ref<string | null>(null)
   // 固定为左右结构，不可改变
   const editorLayout = ref<'horizontal' | 'horizontal-reverse' | 'vertical' | 'vertical-reverse'>('horizontal')
+  // 编辑器模式：live = 实时预览（默认），source = 纯源码
+  const editorMode = ref<'source' | 'live'>('live')
   const focusHidePreview = ref(true)
   const favorites = ref<string[]>([])
   const materialsApiKeys = ref({ unsplash: '', pexels: '', pixabay: '' })
@@ -68,6 +74,7 @@ export const useSettingsStore = defineStore('settings', () => {
       codeFontFamily.value = settings.codeFontFamily || '"JetBrains Mono", "JetBrainsMono NF", "Fira Code", monospace'
       vaultPath.value = settings.vaultPath
       editorLayout.value = settings.editorLayout || 'horizontal'
+      editorMode.value = normalizeEditorMode(settings.editorMode)
       focusHidePreview.value = settings.focusHidePreview ?? true
       favorites.value = settings.favorites || []
       if (settings.materialsApiKeys) {
@@ -91,6 +98,7 @@ export const useSettingsStore = defineStore('settings', () => {
       codeFontFamily.value = updated.codeFontFamily || '"JetBrains Mono", "JetBrainsMono NF", "Fira Code", monospace'
       vaultPath.value = updated.vaultPath
       editorLayout.value = updated.editorLayout || 'horizontal'
+      editorMode.value = normalizeEditorMode(updated.editorMode)
       focusHidePreview.value = updated.focusHidePreview ?? true
       favorites.value = updated.favorites || []
       materialsApiKeys.value = updated.materialsApiKeys
@@ -143,6 +151,7 @@ export const useSettingsStore = defineStore('settings', () => {
     codeFontFamily,
     vaultPath,
     editorLayout,
+    editorMode,
     focusHidePreview,
     favorites,
     materialsApiKeys,

@@ -82,6 +82,7 @@ export interface AppSettings {
   codeFontFamily: string
   vaultPath: string | null
   editorLayout: 'horizontal' | 'horizontal-reverse' | 'vertical' | 'vertical-reverse'
+  editorMode: 'source' | 'live'
   focusHidePreview: boolean
   favorites: string[]
   materialsApiKeys: {

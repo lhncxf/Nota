@@ -73,6 +73,24 @@
             </div>
           </div>
 
+          <!-- 编辑器模式 -->
+          <div class="setting-group">
+            <label class="setting-label">编辑器模式</label>
+            <div class="theme-mode-selector">
+              <button
+                v-for="mode in editorModes"
+                :key="mode.value"
+                class="theme-mode-btn"
+                :class="{ active: settingsStore.editorMode === mode.value }"
+                @click="settingsStore.save({ editorMode: mode.value })"
+              >
+                <Icon :icon="mode.icon" width="18" height="18" />
+                <span>{{ mode.label }}</span>
+              </button>
+            </div>
+            <p class="setting-desc">实时预览：边写边渲染标题、加粗、图片、公式与图表，光标移入即可编辑原始语法；源码模式：经典 Markdown 纯文本编辑。</p>
+          </div>
+
           <!-- 字体大小 -->
           <div class="setting-group">
             <label class="setting-label">字体大小：{{ settingsStore.fontSize }}px</label>
@@ -339,6 +357,12 @@ const themeModes: { value: ThemeMode; label: string; icon: string }[] = [
   { value: 'light', label: '浅色', icon: 'lucide:sun' },
   { value: 'dark', label: '深色', icon: 'lucide:moon' },
   { value: 'auto', label: '跟随系统', icon: 'lucide:monitor' }
+]
+
+// 编辑器模式：实时预览（所见即所得）与纯源码
+const editorModes: { value: 'live' | 'source'; label: string; icon: string }[] = [
+  { value: 'live', label: '实时预览', icon: 'lucide:eye' },
+  { value: 'source', label: '源码模式', icon: 'lucide:code-xml' }
 ]
 
 // 主题配色预设（对应 assets/styles/themes/ 下的 CSS 文件）

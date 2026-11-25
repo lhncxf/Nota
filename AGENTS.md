@@ -70,7 +70,16 @@ All user data lives inside the vault directory. A minimal `vault-config.json` in
 
 ## Editor (CodeMirror 6 + Marked)
 
-The editor in `Editor.vue` uses CodeMirror 6 for source editing and Marked for rendered preview in a flexible split-pane layout. Supports four layout modes (editor-left, editor-right, editor-top, editor-bottom) toggled via a FAB button, persisted in settings as `editorLayout`. Focus mode auto-hides the preview (controlled by `focusHidePreview` setting). A separate FAB (top-right) toggles preview visibility.
+The editor in `Editor.vue` uses CodeMirror 6 for source editing and Marked for rendered preview in a fixed left-right split (draggable divider; the `editorLayout` setting in the store is legacy — no component consumes it). A FAB (top-right) toggles preview visibility. Focus mode auto-hides the preview (controlled by `focusHidePreview` setting).
+
+**Editor modes** (`editorMode` setting, default `live`, toggled in Settings 外观 section):
+
+- **实时预览 (live)** — Obsidian-style live preview built as a CM6 `ViewPlugin` + `Decoration` layer (`src/renderer/src/components/editor/live/`). Based on the lezer-markdown syntax tree: hides syntax markers and swaps in rendered widgets when the cursor is outside a construct, falls back to raw markdown when the cursor enters it. Renders: ATX/Setext headings, bold/italic/strikethrough, inline code, inline links, images (via `MediaWidget`), fenced code blocks (fences hidden, background styling), mermaid fences (`MermaidWidget`), `$$`/`$` math (`MathWidget`), blockquotes + callouts (`CalloutChipWidget` chip + per-type line colors), horizontal rules, frontmatter (dimmed). The document is always raw markdown — decorations are view-only, so the save/history/search pipelines are untouched. Math is scanned by regex outside the syntax tree, skipping code/covered ranges. Block widgets (mermaid/display-math) replace whole lines and never sit at the document's first/last line.
+- **源码模式 (source)** — plain CM6 markdown editing (previous behavior).
+
+Widget DOM sets `pointer-events: none` so clicks fall through to the text layer, which places the cursor inside the construct and reveals raw source.
+
+Shared render pipeline was extracted from Editor.vue into `src/renderer/src/utils/markdown/` — `hljs.ts` (language registration, line wrapping), `media.ts` (path/`?w=&h=` param resolution, `mdAssetsToRelativePaths`), `math.ts` (KaTeX + regexes), `callouts.ts` (types/icons/labels), `mermaid.ts` (shared init + theme-keyed SVG cache), `render.ts` (marked config + `renderMarkdownHtml` + preview mermaid runner). `renderMarkdownHtml(body, notePath)` is the reading-preview pipeline; export (main process) has its own independent one.
 
 - **Source editor** (`SourceEditor.vue`): CodeMirror 6 with `basicSetup` (including search/replace). Editor theme auto-follows system (GitHub Light for light mode, One Dark for dark mode). Cmd+B / Cmd+I wrap selection with `**`/`*`. Tab inserts 2 spaces. Image paste (Ctrl+V) and drag-and-drop supported — saves to `.assets/` via `fs:save-image`, inserts markdown with correct relative path.
 - **In-editor search**: CodeMirror's built-in search panel (Cmd+F) with highlight-all-matches and replace. Global search (`Cmd+Shift+K` → `SearchOverlay.vue`) navigates to the match and opens CodeMirror's search panel with the same query, leveraging CM6's native match highlighting and navigation.
@@ -139,13 +148,13 @@ Transitions: use `0.15s` for fast micro-interactions, `0.2s` for panel open/clos
 | `Sidebar.vue` | Sidebar: brand header (每日笔记 / 素材库 / 回收站 / 设置 buttons) + 收藏 (favorites) section + 文件树 section with expand/collapse-all and 新建 buttons. 目录/属性/反链 panels were removed (a migration comment and some legacy styles/scripts remain — treat as dead code) |
 | `FileTree.vue` | Recursive file tree with context menu, drag-drop |
 | `TabBar.vue` | Tab strip with context menu |
-| `Editor.vue` | Main editor with split preview, history panel, EPUB/PDF/media viewers, image lightbox, math formulas (KaTeX), Mermaid diagrams, callout blocks, external link handler |
-| `SourceEditor.vue` | CodeMirror 6 wrapper with typewriter mode support in focus mode |
+| `Editor.vue` | Main editor with split preview, EPUB/PDF/media viewers, image lightbox, math formulas (KaTeX), Mermaid diagrams, callout blocks, external link handler. Note: version history UI lives in SettingsModal (版本历史 section), not in the editor |
+| `SourceEditor.vue` | CodeMirror 6 wrapper (GFM parse extensions) with typewriter mode support in focus mode; composes `livePreviewExtensions` when `live` prop is on; rebuilds view on theme/live/notePath change |
 | `EditorToolbar.vue` | Formatting button row (bold, italic, heading, quote, list, …) |
 | `WelcomeView.vue` | Dashboard: greeting header, quick-action cards (新建笔记 / 每日笔记 / 快速打开), 最近编辑 list, 笔记库概览 stats panel |
 | `SearchOverlay.vue` | Global full-text search overlay |
 | `QuickOpen.vue` | Fuzzy file finder overlay |
-| `SettingsModal.vue` | Two pages — 偏好设置 (sidenav anchor sections: 外观 / 存储位置 / 素材服务 / 应用内浏览器 / 每日笔记 / 版本历史 / 附件管理) and 帮助文档 (guides.ts content) |
+| `SettingsModal.vue` | Two pages — 偏好设置 (sidenav anchor sections: 外观 / 存储位置 / 素材服务 / 应用内浏览器 / 每日笔记 / 版本历史 / 附件管理) and 帮助文档 (guides.ts content). 外观 hosts the editor-mode toggle (实时预览 / 源码模式) |
 | `MaterialCenter.vue` | Material search panel (Unsplash/Pexels/Pixabay) |
 | `TemplatePicker.vue` | Template selection grid |
 | `TrashPanel.vue` | Deleted items management |
