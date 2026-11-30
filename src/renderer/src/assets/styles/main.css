@@ -131,6 +131,14 @@
   --color-yellow: #c9a23b;
   --color-yellow-light: rgba(201, 162, 59, 0.15);
 
+  /* ── 倒数日色卡（各预设共享） ── */
+  --cd-color-0: #e07a5f;
+  --cd-color-1: #3d7ab5;
+  --cd-color-2: #3d8f50;
+  --cd-color-3: #c9a23b;
+  --cd-color-4: #8a6fb8;
+  --cd-color-5: #d1668a;
+
   /* ── 代码块（浅色使用暖灰底色） ── */
   --code-bg: #f4f3f0;
   --code-fg: #1c1c1c;
@@ -231,6 +239,14 @@ html[data-theme-preset][data-theme-mode='dark'] {
   --warning: #dab84d;
   --color-yellow: #dab84d;
   --color-yellow-light: rgba(218, 184, 77, 0.15);
+
+  /* ── 倒数日色卡（深色提亮） ── */
+  --cd-color-0: #e58a70;
+  --cd-color-1: #6fa3d4;
+  --cd-color-2: #6db58a;
+  --cd-color-3: #dab84d;
+  --cd-color-4: #a68fd0;
+  --cd-color-5: #dd7f9e;
 
   /* ── 代码块 ── */
   --code-bg: #1a1a1a;

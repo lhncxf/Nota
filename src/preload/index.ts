@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { BacklinkItem } from '../main/ipc/backlinks'
 import type { EpubReadingState } from '../main/ipc/epub'
+import type { CountdownEvent, CountdownEventInput } from '../main/ipc/countdown'
 
 export interface FileNode {
   name: string
@@ -198,6 +199,11 @@ const api = {
   },
   onthisday: {
     events: (): Promise<{ title: string; year: string; description: string; link: string; eventType: string }[] | null> => ipcRenderer.invoke('onthisday:events')
+  },
+  countdown: {
+    list: (): Promise<CountdownEvent[]> => ipcRenderer.invoke('countdown:list'),
+    save: (event: CountdownEventInput): Promise<CountdownEvent[]> => ipcRenderer.invoke('countdown:save', event),
+    delete: (id: string): Promise<CountdownEvent[]> => ipcRenderer.invoke('countdown:delete', id)
   },
   daily: {
     open: (date?: string): Promise<{ path: string; created: boolean }> => ipcRenderer.invoke('daily:open', date),

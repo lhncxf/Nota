@@ -42,6 +42,7 @@ All user data lives inside the vault directory. A minimal `vault-config.json` in
 │   ├── settings.json     # Theme, color scheme, font, editor layout, API keys, favorites, etc.
 │   ├── window-state.json # Window position/size
 │   ├── note-locks.json   # Locked note paths
+│   ├── countdown.json    # 倒数日事件（CountdownEvent 数组）
 │   └── lock-password.json # scrypt password hash + salt
 ├── history/              # Version snapshots
 │   └── <relative-path>/
@@ -149,7 +150,7 @@ Transitions: use `0.15s` for fast micro-interactions, `0.2s` for panel open/clos
 | Component | Purpose |
 |-----------|---------|
 | `App.vue` | Root layout, global shortcuts, modal orchestration |
-| `Sidebar.vue` | Sidebar: brand header (每日笔记 / 素材库 / 回收站 / 设置 buttons) + 收藏 (favorites) section + 标签 (tags cloud via `search:tags`, click a tag to list its notes) section + 文件树 section with expand/collapse-all and 新建 buttons |
+| `Sidebar.vue` | Sidebar: brand header (每日笔记 / 倒数日 / 素材库 / 回收站 / 设置 buttons) + 收藏 (favorites) section + 标签 (tags cloud via `search:tags`, click a tag to list its notes) section + 文件树 section with expand/collapse-all and 新建 buttons |
 | `FileTree.vue` | Recursive file tree with context menu, drag-drop |
 | `TabBar.vue` | Tab strip with context menu |
 | `Editor.vue` | Main editor with split preview, EPUB/PDF/media viewers, image lightbox, math formulas (KaTeX), Mermaid diagrams, callout blocks, external link handler. Note: version history UI lives in SettingsModal (版本历史 section), not in the editor |
@@ -157,20 +158,21 @@ Transitions: use `0.15s` for fast micro-interactions, `0.2s` for panel open/clos
 | `EditorToolbar.vue` | Formatting button row (bold, italic, heading, quote, list, …) |
 | `PropertiesBar.vue` | Frontmatter property chips below the toolbar (add/edit/remove via propStore) |
 | `TocPanel.vue` | Floating outline panel (headings + line jump), toggled from the FAB |
-| `WelcomeView.vue` | Dashboard: greeting header, quick-action cards (新建笔记 / 每日笔记 / 快速打开), 最近编辑 list, 笔记库概览 stats panel |
+| `WelcomeView.vue` | Dashboard: greeting header, 倒数日横条 (pinned + nearest countdown tiles via `stores/countdown.ts`), quick-action cards (新建笔记 / 每日笔记 / 快速打开), 最近编辑 list, 笔记库概览 stats panel |
 | `SearchOverlay.vue` | Global full-text search overlay |
 | `QuickOpen.vue` | Fuzzy file finder overlay |
 | `SettingsModal.vue` | Two pages — 偏好设置 (sidenav anchor sections: 外观 / 存储位置 / 素材服务 / 应用内浏览器 / 每日笔记 / 版本历史 / 附件管理) and 帮助文档 (guides.ts content). 外观 hosts the editor-mode toggle (实时预览 / 源码模式) |
 | `MaterialCenter.vue` | Material search panel (Unsplash/Pexels/Pixabay) |
 | `TemplatePicker.vue` | Template selection grid |
 | `TrashPanel.vue` | Deleted items management |
+| `CountdownPanel.vue` | 倒数日管理面板：新建/编辑/删除（`countdown:*` IPC），每年重复、置顶、6 色卡；天数在渲染层 `utils/countdown.ts` 计算（本地自然日差，yearly 2/29 平年按 2/28） |
 | `CalendarPanel.vue` | Calendar date picker for daily notes |
 | `PasswordModal.vue` | Password set/verify dialog |
 | `ConfirmDialog.vue` | Custom confirmation dialog |
 | `PromptDialog.vue` | Custom text input dialog |
 | `ToastOverlay.vue` | Toast notifications |
 
-Stores: `files` (tree), `tabs` (open tabs + noteCache), `settings`, `search`, `lock`, `backlinks` (IPC exists, no UI consumer), `properties` (frontmatter fields, pure state), `toc` (headings for TocPanel).
+Stores: `files` (tree), `tabs` (open tabs + noteCache), `settings`, `search`, `lock`, `backlinks` (IPC exists, no UI consumer), `properties` (frontmatter fields, pure state), `toc` (headings for TocPanel), `countdown` (倒数日 events + sorted/strip views, 30s clock for stale day labels).
 
 ## IPC Handlers
 
@@ -190,6 +192,7 @@ Stores: `files` (tree), `tabs` (open tabs + noteCache), `settings`, `search`, `l
 | `onthisday:events` | `onthisday.ts` | Today-in-history via 60s API, 8s timeout, per-day in-memory cache; three-item window in the welcome card |
 | `session:*` | `session.ts` | Save/load/clear tab session for restore on restart |
 | `daily:*` | `daily.ts` | Open/list daily notes (`<vault>/.daily/`) |
+| `countdown:*` | `countdown.ts` | 倒数日 list/save/delete，存储于 `<vault>/data/countdown.json`，save/delete 返回全量列表 |
 | `web:*` | `web.ts` | Fetch page title for URL paste |
 | `epub:*` | `epub.ts` | EPUB metadata/toc extraction for the in-app reader |
 | `note-index` | `note-index.ts` | Shared in-memory index of all vault notes; used by search, backlinks, stats, filesystem to avoid repeated disk reads |

@@ -12,6 +12,44 @@
       </button>
     </header>
 
+    <section v-if="cdStore.loaded" class="welcome-countdown" :class="{ 'is-empty': !cdStore.events.length }">
+      <template v-if="cdStore.events.length">
+        <div class="welcome-countdown-head">
+          <span class="welcome-countdown-eyebrow">倒数日</span>
+          <button class="welcome-countdown-more" @click="emit('open-countdown')">
+            全部 {{ cdStore.events.length }} 个
+            <Icon icon="lucide:chevron-right" width="13" height="13" />
+          </button>
+        </div>
+        <div class="welcome-countdown-row">
+          <button
+            v-for="ev in cdStore.strip" :key="ev.id"
+            class="cd-tile" :class="{ 'is-today': cdDisplay(ev).days === 0 }"
+            :style="{ '--cd': `var(--cd-color-${ev.color})` }"
+            :title="cdDisplay(ev).label"
+            @click="emit('open-countdown')"
+          >
+            <span class="cd-tile-top">
+              <span v-if="ev.emoji" class="cd-tile-emoji">{{ ev.emoji }}</span>
+              <span class="cd-tile-name">{{ ev.title }}</span>
+              <Icon v-if="ev.pinned" icon="lucide:pin" width="11" height="11" class="cd-tile-pin" />
+            </span>
+            <span class="cd-tile-days">{{ cdNumber(ev) }}<small v-if="cdDisplay(ev).days !== 0">{{ cdUnit(ev) }}</small></span>
+            <span class="cd-tile-date">{{ cdDate(ev) }}</span>
+          </button>
+          <button class="cd-tile cd-tile--add" @click="emit('open-countdown')">
+            <Icon icon="lucide:plus" width="15" height="15" />
+            <span>添加</span>
+          </button>
+        </div>
+      </template>
+      <button v-else class="cd-tile cd-tile--add cd-tile--solo" @click="emit('open-countdown')">
+        <Icon icon="lucide:hourglass" width="15" height="15" />
+        <span>添加倒数日</span>
+        <small>考试、生日、纪念日，距离重要的日子还有多少天</small>
+      </button>
+    </section>
+
     <div class="welcome-daily">
       <article v-if="poem" class="daily-card" :class="{ 'is-loading': poemLoading }" title="点击换一首" @click="loadPoem">
         <span class="daily-card-eyebrow">古诗词摘录</span>
@@ -109,6 +147,9 @@
 import { computed, onMounted, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { showToast } from '@/utils/toast'
+import { useCountdownStore } from '@/stores/countdown'
+import { computeDisplay, formatEventDate } from '@/utils/countdown'
+import type { CountdownEvent } from '@/types'
 
 interface VaultStats {
   totalNotes: number
@@ -123,7 +164,27 @@ const emit = defineEmits<{
   'quick-open': []
   'open-daily': []
   'open-note': [path: string, name: string]
+  'open-countdown': []
 }>()
+
+const cdStore = useCountdownStore()
+
+/** 倒数日横条展示辅助 */
+function cdDisplay(ev: CountdownEvent) {
+  return computeDisplay(ev, cdStore.now)
+}
+function cdNumber(ev: CountdownEvent): string | number {
+  const days = cdDisplay(ev).days
+  return days === 0 ? '今天' : Math.abs(days)
+}
+function cdUnit(ev: CountdownEvent): string {
+  const days = cdDisplay(ev).days
+  return days === 0 ? '就是今天' : days > 0 ? '天后' : '天前'
+}
+function cdDate(ev: CountdownEvent): string {
+  const prefix = ev.repeat === 'yearly' ? '每年 · ' : ''
+  return prefix + formatEventDate(ev, cdDisplay(ev).target)
+}
 
 const stats = ref<VaultStats | null>(null)
 const loading = ref(true)
@@ -233,6 +294,7 @@ function relativeTime(timestamp: number) {
 }
 
 onMounted(async () => {
+  void cdStore.load()
   loadPoem()
   loadSay()
   loadHistory()
@@ -267,6 +329,30 @@ onMounted(async () => {
 .daily-card-foot { display:flex; gap:6px; }
 .daily-card-btn { display:inline-flex; align-items:center; gap:4px; padding:4px 9px; border-radius:var(--radius-sm); color:var(--text-tertiary); font-size:11px; transition:background .15s,color .15s; }
 .daily-card-btn:hover { background:var(--bg-hover); color:var(--accent); }
+
+/* 倒数日横条 */
+.welcome-countdown { display:grid; gap:10px; }
+.welcome-countdown.is-empty { gap:0; }
+.welcome-countdown-head { display:flex; align-items:center; justify-content:space-between; }
+.welcome-countdown-eyebrow { color:var(--accent); font:600 10px var(--font-code); letter-spacing:.12em; text-transform:uppercase; }
+.welcome-countdown-more { display:inline-flex; align-items:center; gap:3px; padding:4px 8px; border-radius:var(--radius-sm); color:var(--text-tertiary); font-size:11px; transition:background .15s,color .15s; }
+.welcome-countdown-more:hover { background:var(--bg-hover); color:var(--accent); }
+.welcome-countdown-row { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+.cd-tile { display:flex; align-items:flex-start; flex-direction:column; gap:7px; min-width:0; padding:13px 15px 11px; text-align:left; border:1px solid var(--border-color); border-left:3px solid var(--cd, var(--accent)); border-radius:var(--radius-md); background:var(--bg-app); transition:transform .16s,border-color .16s,background .16s; }
+.cd-tile:hover { transform:translateY(-1px); border-color:var(--accent-soft); background:var(--bg-hover); }
+.cd-tile.is-today { border-color:var(--cd, var(--accent)); }
+.cd-tile-top { display:flex; align-items:center; gap:6px; max-width:100%; }
+.cd-tile-emoji { flex:none; font-size:12px; line-height:1; }
+.cd-tile-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-secondary); font-size:11px; font-weight:500; }
+.cd-tile-pin { flex:none; color:var(--cd, var(--accent)); }
+.cd-tile-days { color:var(--cd, var(--accent)); font:600 24px var(--font-code); font-variant-numeric:tabular-nums; line-height:1; letter-spacing:-.02em; }
+.cd-tile.is-today .cd-tile-days { font-family:var(--font-body); font-size:16px; letter-spacing:0; }
+.cd-tile-days small { margin-left:3px; color:var(--text-tertiary); font:500 10px var(--font-body); letter-spacing:0; }
+.cd-tile-date { color:var(--text-tertiary); font-size:10px; }
+.cd-tile--add { flex-direction:row; align-items:center; justify-content:center; gap:7px; border-left:1px solid var(--border-color); border-style:dashed; color:var(--text-tertiary); background:transparent; font-size:11px; }
+.cd-tile--add:hover { border-color:var(--accent-soft); background:var(--bg-hover); color:var(--accent); }
+.cd-tile--solo { padding:13px 15px; justify-content:flex-start; }
+.cd-tile--solo small { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-tertiary); font-size:11px; }
 .welcome-new-button { display:flex; align-items:center; gap:9px; padding:10px 13px; border-radius:var(--radius-md); background:var(--accent); color:var(--text-inverse); font-size:12px; transition:transform .16s,background .16s; }
 .welcome-new-button:hover { background:var(--accent-hover); transform:translateY(-1px); }
 .welcome-new-button kbd { margin-left:5px; padding:3px 5px; border-radius:5px; color:rgba(255,255,255,.8); background:rgba(255,255,255,.14); font:10px var(--font-code); }

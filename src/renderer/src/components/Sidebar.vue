@@ -10,6 +10,9 @@
         <button class="sidebar-header-btn" @click.stop="openDaily" title="每日笔记 (⌘D)">
           <Icon icon="lucide:calendar" width="15" height="15" />
         </button>
+        <button class="sidebar-header-btn" @click.stop="openCountdown" title="倒数日">
+          <Icon icon="lucide:hourglass" width="15" height="15" />
+        </button>
         <button class="sidebar-header-btn" @click.stop="openMaterial" title="素材库">
           <Icon icon="lucide:image" width="15" height="15" />
         </button>
@@ -171,6 +174,10 @@ function selectTag(tag: string) {
 
 function openDaily() {
   document.dispatchEvent(new Event('open-daily'))
+}
+
+function openCountdown() {
+  document.dispatchEvent(new Event('open-countdown'))
 }
 
 function openMaterial() {

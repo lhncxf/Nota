@@ -1,6 +1,7 @@
 import { FileNode, NoteData, SearchResult, TagGroup, AppSettings, HistoryEntry, HistoryFileSummary, TemplateInfo, VaultStats, MaterialSearchResult } from './index'
 import type { BacklinkItem } from '../main/ipc/backlinks'
 import type { EpubReadingState } from '../main/ipc/epub'
+import type { CountdownEvent, CountdownEventInput } from '../main/ipc/countdown'
 export interface NotaAPI {
   fs: {
     readTree(): Promise<FileNode[]>
@@ -88,6 +89,11 @@ export interface NotaAPI {
   }
   onthisday: {
     events(): Promise<{ title: string; year: string; description: string; link: string; eventType: string }[] | null>
+  }
+  countdown: {
+    list(): Promise<CountdownEvent[]>
+    save(event: CountdownEventInput): Promise<CountdownEvent[]>
+    delete(id: string): Promise<CountdownEvent[]>
   }
   daily: {
     open(date?: string): Promise<{ path: string; created: boolean }>

@@ -49,3 +49,24 @@ export interface AppSettings {
     pixabay: string
   }
 }
+
+/** 倒数日事件（与 main/ipc/countdown.ts 的 CountdownEvent 保持一致） */
+export interface CountdownEvent {
+  id: string
+  /** 事件名称 */
+  title: string
+  /** 目标日 YYYY-MM-DD */
+  date: string
+  /** 每年重复（生日/纪念日），天数自动折算到最近一个周年日 */
+  repeat: 'none' | 'yearly'
+  /** 色卡序号 0~5，对应 main.css 的 --cd-color-N */
+  color: number
+  /** 可选 emoji 标识 */
+  emoji: string
+  /** 置顶 */
+  pinned: boolean
+  createdAt: number
+}
+
+/** 保存入参：无 id 视为新建（与 main/ipc/countdown.ts 的 CountdownEventInput 保持一致） */
+export type CountdownEventInput = Omit<CountdownEvent, 'id' | 'createdAt'> & { id?: string; createdAt?: number }

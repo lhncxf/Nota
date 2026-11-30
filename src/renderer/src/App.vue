@@ -16,6 +16,7 @@
             @quick-open="quickOpen = true"
             @open-daily="openTodayDaily"
             @open-note="openWelcomeNote"
+            @open-countdown="countdownOpen = true"
           />
         </div>
         <SearchOverlay v-if="searchStore.isOpen" />
@@ -37,6 +38,7 @@
 
     <TrashPanel v-if="trashOpen" @close="trashOpen = false" @restored="handleTrashRestored" />
     <MaterialCenter v-if="materialOpen" @close="materialOpen = false" />
+    <CountdownPanel v-if="countdownOpen" @close="countdownOpen = false" />
     <CalendarPanel v-if="showCalendar" @close="showCalendar = false" @select="handleCalendarSelect" />
     <Teleport to="body">
       <button v-if="focusMode" class="focus-exit-btn" @click="focusMode = false" title="退出专注模式 (Cmd+Shift+F / Esc)">
@@ -69,6 +71,7 @@ import PromptDialog from '@/components/PromptDialog.vue'
 import TemplatePicker from '@/components/TemplatePicker.vue'
 import TrashPanel from '@/components/TrashPanel.vue'
 import MaterialCenter from '@/components/MaterialCenter.vue'
+import CountdownPanel from '@/components/CountdownPanel.vue'
 import CalendarPanel from '@/components/CalendarPanel.vue'
 import WelcomeView from '@/components/WelcomeView.vue'
 
@@ -85,6 +88,7 @@ const showCalendar = ref(false)
 const quickOpen = ref(false)
 const trashOpen = ref(false)
 const materialOpen = ref(false)
+const countdownOpen = ref(false)
 const templatePickerOpen = ref(false)
 const templateTargetFolder = ref('')
 
@@ -260,6 +264,10 @@ function handleOpenMaterial() {
   materialOpen.value = true
 }
 
+function handleOpenCountdown() {
+  countdownOpen.value = true
+}
+
 function handleOpenTrash() {
   trashOpen.value = true
 }
@@ -271,6 +279,7 @@ onMounted(async () => {
   document.addEventListener('toggle-focus-mode', toggleFocusMode)
   document.addEventListener('open-password-modal', handlePasswordRequest as EventListener)
   document.addEventListener('open-material', handleOpenMaterial)
+  document.addEventListener('open-countdown', handleOpenCountdown)
   document.addEventListener('open-trash', handleOpenTrash)
   window.addEventListener('focus', handleWindowFocus)
   disposeMenuAction = window.api.onMenuAction(handleMenuAction)
@@ -372,6 +381,7 @@ onUnmounted(() => {
   document.removeEventListener('toggle-focus-mode', toggleFocusMode)
   document.removeEventListener('open-password-modal', handlePasswordRequest as EventListener)
   document.removeEventListener('open-material', handleOpenMaterial)
+  document.removeEventListener('open-countdown', handleOpenCountdown)
   document.removeEventListener('open-trash', handleOpenTrash)
   window.removeEventListener('focus', handleWindowFocus)
   disposeMenuAction?.()
