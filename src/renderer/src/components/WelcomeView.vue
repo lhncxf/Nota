@@ -5,15 +5,49 @@
         <span class="welcome-eyebrow">你的个人知识库</span>
         <h1>{{ greeting }}</h1>
         <p>{{ formattedDate }} · 今天想记下什么？</p>
-        <p v-if="quote" class="welcome-quote" title="点击换一句" @click="loadQuote">
-          「{{ quote.text }}」<small v-if="quote.from">—— {{ quote.from }}</small>
-        </p>
       </div>
       <button class="welcome-new-button" @click="emit('new-note')">
         <Icon icon="lucide:plus" width="16" height="16" />新建笔记
         <kbd>⌘ N</kbd>
       </button>
     </header>
+
+    <div class="welcome-daily">
+      <article v-if="poem" class="daily-card" :class="{ 'is-loading': poemLoading }" title="点击换一首" @click="loadPoem">
+        <span class="daily-card-eyebrow">古诗词摘录</span>
+        <p class="daily-poem-content">{{ poem.content }}</p>
+        <p v-if="poem.author || poem.origin" class="daily-card-from">—— {{ [poem.author, poem.origin].filter(Boolean).join(' · ') }}</p>
+        <div class="daily-card-foot">
+          <button class="daily-card-btn" @click.stop="loadPoem"><Icon icon="lucide:refresh-cw" width="13" height="13" />换一首</button>
+          <button class="daily-card-btn" @click.stop="copyPoem"><Icon icon="lucide:copy" width="13" height="13" />复制</button>
+        </div>
+      </article>
+
+      <article v-if="say" class="daily-card" :class="{ 'is-loading': sayLoading }" title="点击换一句" @click="loadSay">
+        <span class="daily-card-eyebrow">每日一言</span>
+        <p class="daily-say-content">{{ say.text }}</p>
+        <p v-if="say.from" class="daily-card-from">—— {{ say.from }}</p>
+        <div class="daily-card-foot">
+          <button class="daily-card-btn" @click.stop="loadSay"><Icon icon="lucide:refresh-cw" width="13" height="13" />换一句</button>
+          <button class="daily-card-btn" @click.stop="copySay"><Icon icon="lucide:copy" width="13" height="13" />复制</button>
+        </div>
+      </article>
+
+      <article v-if="history" class="daily-card" :class="{ 'is-loading': historyLoading }" title="点击换一批" @click="rotateHistory">
+        <span class="daily-card-eyebrow">历史上的今天</span>
+        <div class="daily-history-list">
+          <div v-for="ev in visibleHistory" :key="`${ev.year}-${ev.title}`" class="daily-history-item" :title="ev.description || ev.title">
+            <span class="daily-history-year">{{ ev.year }}</span>
+            <span class="daily-history-title">{{ ev.title }}</span>
+          </div>
+        </div>
+        <p class="daily-card-from">共 {{ history.length }} 条</p>
+        <div class="daily-card-foot">
+          <button class="daily-card-btn" @click.stop="rotateHistory"><Icon icon="lucide:refresh-cw" width="13" height="13" />换一批</button>
+          <button class="daily-card-btn" @click.stop="copyHistory"><Icon icon="lucide:copy" width="13" height="13" />复制</button>
+        </div>
+      </article>
+    </div>
 
     <div class="welcome-actions">
       <button class="welcome-action-card welcome-action-primary" @click="emit('new-note')">
@@ -74,6 +108,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { Icon } from '@iconify/vue'
+import { showToast } from '@/utils/toast'
 
 interface VaultStats {
   totalNotes: number
@@ -92,7 +127,94 @@ const emit = defineEmits<{
 
 const stats = ref<VaultStats | null>(null)
 const loading = ref(true)
-const quote = ref<{ text: string; from: string } | null>(null)
+/** 欢迎页「每日灵感」三张卡片(古诗词 / 一言 / 历史上的今天)各自独立刷新;断网/超时静默隐藏对应卡片 */
+const poem = ref<{ content: string; author: string; origin: string } | null>(null)
+const say = ref<{ text: string; from: string } | null>(null)
+const history = ref<{ title: string; year: string; description: string }[] | null>(null)
+const poemLoading = ref(false)
+const sayLoading = ref(false)
+const historyLoading = ref(false)
+const historyOffset = ref(0)
+/** 历史卡片每批展示的事件数 */
+const HISTORY_PAGE_SIZE = 3
+
+/** 古诗词(jinrishici) */
+async function loadPoem() {
+  if (poemLoading.value) return
+  poemLoading.value = true
+  try {
+    const result = await window.api.quote.poem()
+    if (result?.content) poem.value = { content: result.content, author: result.author, origin: result.origin }
+  } catch {
+    /* 网络不可用时保持静默 */
+  } finally {
+    poemLoading.value = false
+  }
+}
+
+/** 一言(hitokoto) */
+async function loadSay() {
+  if (sayLoading.value) return
+  sayLoading.value = true
+  try {
+    const result = await window.api.quote.say()
+    if (result?.hitokoto) say.value = { text: result.hitokoto, from: [result.from_who, result.from].filter(Boolean).join(' · ') }
+  } catch {
+    /* 网络不可用时保持静默 */
+  } finally {
+    sayLoading.value = false
+  }
+}
+
+/** 历史上的今天(60s API):主进程已按天缓存 */
+async function loadHistory() {
+  if (historyLoading.value) return
+  historyLoading.value = true
+  try {
+    const events = await window.api.onthisday.events()
+    if (events?.length) history.value = events
+  } catch {
+    /* 网络不可用时保持静默 */
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+/** 历史卡片向后翻一批,到末尾循环 */
+const visibleHistory = computed(() => {
+  if (!history.value) return []
+  const len = history.value.length
+  const start = historyOffset.value % len
+  return Array.from({ length: Math.min(HISTORY_PAGE_SIZE, len) }, (_, i) => history.value![(start + i) % len])
+})
+function rotateHistory() {
+  if (!history.value) return
+  historyOffset.value = (historyOffset.value + HISTORY_PAGE_SIZE) % history.value.length
+}
+
+/** 复制当前卡片内容,成功与否都给 Toast 反馈 */
+async function copyText(text: string, okMessage: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    showToast(okMessage, 'success')
+  } catch {
+    showToast('复制失败', 'error')
+  }
+}
+function copyPoem() {
+  if (!poem.value) return
+  const byline = [poem.value.author, poem.value.origin].filter(Boolean).join(' · ')
+  copyText(byline ? `${poem.value.content}\n—— ${byline}` : poem.value.content, '诗词已复制')
+}
+function copySay() {
+  if (!say.value) return
+  copyText(say.value.from ? `${say.value.text}\n—— ${say.value.from}` : say.value.text, '一言已复制')
+}
+function copyHistory() {
+  if (!visibleHistory.value.length) return
+  const lines = visibleHistory.value.map(ev => `${ev.year} 年，${ev.title}`).join('\n')
+  copyText(`历史上的今天（${formattedDate}）\n${lines}`, '历史事件已复制')
+}
 const now = new Date()
 const greeting = computed(() => {
   const hour = now.getHours()
@@ -110,36 +232,10 @@ function relativeTime(timestamp: number) {
   return new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric' }).format(timestamp)
 }
 
-/** 每日摘录:一言(hitokoto)与古诗词(gushi.ci)轮换,点击可换;请求失败静默(不影响页面) */
-let quoteSource: 'say' | 'poem' = 'say'
-async function loadQuote() {
-  try {
-    if (quoteSource === 'say') {
-      const hit = await window.api.quote.say()
-      if (hit) {
-        quote.value = {
-          text: hit.hitokoto,
-          from: [hit.from_who, hit.from].filter(Boolean).join(' · ')
-        }
-      }
-      quoteSource = 'poem'
-    } else {
-      const poem = await window.api.quote.poem()
-      if (poem) {
-        quote.value = {
-          text: poem.content,
-          from: [poem.author, poem.origin].filter(Boolean).join(' · ')
-        }
-      }
-      quoteSource = 'say'
-    }
-  } catch {
-    /* 网络不可用时保持静默 */
-  }
-}
-
 onMounted(async () => {
-  loadQuote()
+  loadPoem()
+  loadSay()
+  loadHistory()
   try {
     stats.value = await window.api.stats.get()
   } catch {
@@ -156,9 +252,21 @@ onMounted(async () => {
 .welcome-eyebrow,.welcome-section-eyebrow { color:var(--accent); font:600 10px var(--font-code); letter-spacing:.12em; text-transform:uppercase; }
 .welcome-topline h1 { margin-top:12px; color:var(--text-primary); font-size:clamp(30px,3vw,42px); font-weight:500; letter-spacing:-.05em; }
 .welcome-topline p { margin-top:9px; color:var(--text-tertiary); font-size:13px; }
-.welcome-quote { margin-top:12px; max-width:520px; color:var(--text-secondary); font-size:12px; font-style:italic; cursor:pointer; transition:color .15s; }
-.welcome-quote:hover { color:var(--text-primary); }
-.welcome-quote small { font-style:normal; color:var(--text-tertiary); margin-left:4px; }
+.welcome-daily { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:11px; }
+.daily-card { min-width:0; display:flex; flex-direction:column; gap:9px; padding:16px 17px 13px; border:1px solid var(--border-color); border-radius:var(--radius-lg); background:var(--bg-app); cursor:pointer; transition:border-color .15s,transform .16s,opacity .15s; user-select:none; }
+.daily-card:hover { border-color:var(--accent-soft); transform:translateY(-1px); }
+.daily-card.is-loading { opacity:.55; pointer-events:none; }
+.daily-card-eyebrow { color:var(--accent); font:600 9px var(--font-code); letter-spacing:.14em; }
+.daily-poem-content { flex:1; margin:0; color:var(--text-primary); font-family:var(--font-body); font-size:14px; line-height:1.9; white-space:pre-line; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:5; overflow:hidden; }
+.daily-say-content { flex:1; margin:0; color:var(--text-primary); font-family:var(--font-body); font-size:14px; line-height:1.8; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:5; overflow:hidden; }
+.daily-history-list { flex:1; display:flex; flex-direction:column; gap:7px; }
+.daily-history-item { display:flex; align-items:baseline; gap:8px; min-width:0; }
+.daily-history-year { flex:none; min-width:36px; color:var(--accent); font:600 12px var(--font-code); font-variant-numeric:tabular-nums; }
+.daily-history-title { min-width:0; color:var(--text-primary); font-size:12px; line-height:1.5; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.daily-card-from { margin:0; text-align:right; color:var(--text-tertiary); font-size:11px; }
+.daily-card-foot { display:flex; gap:6px; }
+.daily-card-btn { display:inline-flex; align-items:center; gap:4px; padding:4px 9px; border-radius:var(--radius-sm); color:var(--text-tertiary); font-size:11px; transition:background .15s,color .15s; }
+.daily-card-btn:hover { background:var(--bg-hover); color:var(--accent); }
 .welcome-new-button { display:flex; align-items:center; gap:9px; padding:10px 13px; border-radius:var(--radius-md); background:var(--accent); color:var(--text-inverse); font-size:12px; transition:transform .16s,background .16s; }
 .welcome-new-button:hover { background:var(--accent-hover); transform:translateY(-1px); }
 .welcome-new-button kbd { margin-left:5px; padding:3px 5px; border-radius:5px; color:rgba(255,255,255,.8); background:rgba(255,255,255,.14); font:10px var(--font-code); }
@@ -210,5 +318,5 @@ onMounted(async () => {
 .welcome-footer>span:nth-child(2) { flex:1; }
 .welcome-footer button { display:flex;align-items:center;gap:7px;padding:5px 7px;border-radius:6px;background:var(--bg-secondary);font:10px var(--font-code); }
 .welcome-footer button span { color:var(--text-tertiary);font-family:var(--font-body); }
-@media (max-width: 880px) { .welcome-view { padding:34px 24px 18px;gap:30px; }.welcome-actions { grid-template-columns:1fr; }.welcome-action-card { padding:12px 13px; }.welcome-lower-grid { grid-template-columns:1fr; }.welcome-stats-panel { order:-1; } }
+@media (max-width: 880px) { .welcome-view { padding:34px 24px 18px;gap:30px; }.welcome-daily { grid-template-columns:1fr; }.welcome-actions { grid-template-columns:1fr; }.welcome-action-card { padding:12px 13px; }.welcome-lower-grid { grid-template-columns:1fr; }.welcome-stats-panel { order:-1; } }
 </style>

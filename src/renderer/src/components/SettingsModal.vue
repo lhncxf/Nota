@@ -379,6 +379,36 @@ const themePresets: { value: ThemePreset; label: string; desc: string; swatch: s
     label: '钢蓝',
     desc: '纸白底 · 钢蓝点缀',
     swatch: 'linear-gradient(135deg, #5b7c99 0%, #5b7c99 50%, #8aadc9 50%, #8aadc9 100%)'
+  },
+  {
+    value: 'celadon',
+    label: '青瓷',
+    desc: '青白瓷底 · 青釉点缀',
+    swatch: 'linear-gradient(135deg, #2e7d74 0%, #2e7d74 50%, #7ec7ba 50%, #7ec7ba 100%)'
+  },
+  {
+    value: 'ember',
+    label: '落日',
+    desc: '奶油暖纸 · 琥珀点缀',
+    swatch: 'linear-gradient(135deg, #b45309 0%, #b45309 50%, #e9a866 50%, #e9a866 100%)'
+  },
+  {
+    value: 'iris',
+    label: '鸢尾',
+    desc: '冷灰紫底 · 紫罗兰点缀',
+    swatch: 'linear-gradient(135deg, #6e56cf 0%, #6e56cf 50%, #a99bea 50%, #a99bea 100%)'
+  },
+  {
+    value: 'sakura',
+    label: '绯樱',
+    desc: '樱白底 · 玫红点缀',
+    swatch: 'linear-gradient(135deg, #b74a75 0%, #b74a75 50%, #e59ab5 50%, #e59ab5 100%)'
+  },
+  {
+    value: 'graphite',
+    label: '石墨',
+    desc: '素灰底 · 墨色点缀',
+    swatch: 'linear-gradient(135deg, #2e2e2b 0%, #2e2e2b 50%, #d9d8d4 50%, #d9d8d4 100%)'
   }
 ]
 

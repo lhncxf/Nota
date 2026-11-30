@@ -186,7 +186,8 @@ Stores: `files` (tree), `tabs` (open tabs + noteCache), `settings`, `search`, `l
 | `stats:*` | `stats.ts` | Vault statistics |
 | `backlinks:*` | `backlinks.ts` | Scan backlinks for a note |
 | `shell:*` | `index.ts` | Open in Finder, open in app-internal BrowserWindow, open external |
-| `quote:*` | `quote.ts` | Daily quote (hitokoto) + poem (gushi.ci), rotated per click in WelcomeView |
+| `quote:*` | `quote.ts` | Poem (jinrishici) + quote (hitokoto), 6s timeout, two standalone cards on the welcome page |
+| `onthisday:events` | `onthisday.ts` | Today-in-history via 60s API, 8s timeout, per-day in-memory cache; three-item window in the welcome card |
 | `session:*` | `session.ts` | Save/load/clear tab session for restore on restart |
 | `daily:*` | `daily.ts` | Open/list daily notes (`<vault>/.daily/`) |
 | `web:*` | `web.ts` | Fetch page title for URL paste |

@@ -1,4 +1,4 @@
-import { FileNode, NoteData, SearchResult, TagGroup, AppSettings, HistoryEntry, HistoryFileSummary, TemplateInfo, VaultStats, MaterialItem, MaterialSearchResult } from './index'
+import { FileNode, NoteData, SearchResult, TagGroup, AppSettings, HistoryEntry, HistoryFileSummary, TemplateInfo, VaultStats, MaterialSearchResult } from './index'
 import type { BacklinkItem } from '../main/ipc/backlinks'
 import type { EpubReadingState } from '../main/ipc/epub'
 export interface NotaAPI {
@@ -85,6 +85,9 @@ export interface NotaAPI {
   quote: {
     say(): Promise<{ hitokoto: string; from: string; from_who: string } | null>
     poem(): Promise<{ content: string; origin: string; author: string; category: string } | null>
+  }
+  onthisday: {
+    events(): Promise<{ title: string; year: string; description: string; link: string; eventType: string }[] | null>
   }
   daily: {
     open(date?: string): Promise<{ path: string; created: boolean }>

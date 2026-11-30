@@ -3,7 +3,7 @@ import { ref, watch } from 'vue'
 import type { AppSettings, ThemeMode, ThemePreset } from '@/types'
 import { showToast } from '@/utils/toast'
 
-const THEME_PRESETS: ThemePreset[] = ['pine', 'steel']
+const THEME_PRESETS: ThemePreset[] = ['pine', 'steel', 'celadon', 'ember', 'iris', 'sakura', 'graphite']
 
 function normalizePreset(value: unknown): ThemePreset {
   return THEME_PRESETS.includes(value as ThemePreset) ? (value as ThemePreset) : 'pine'

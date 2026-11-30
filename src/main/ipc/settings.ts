@@ -4,9 +4,12 @@ import { existsSync, readFileSync, mkdirSync } from 'fs'
 import { join, dirname } from 'path'
 import { getICloudPath, ensureVaultDir } from '../utils/icloud'
 
+/** 主题预设（配色方案），需与渲染端 types/ThemePreset 及 themes/ 下的 CSS 文件保持一致 */
+type ThemePreset = 'pine' | 'steel' | 'celadon' | 'ember' | 'iris' | 'sakura' | 'graphite'
+
 interface AppSettings {
   theme: 'light' | 'dark' | 'auto'
-  themePreset: 'pine' | 'steel'
+  themePreset: ThemePreset
   fontSize: number
   fontFamily: string
   codeFontFamily: string
@@ -24,8 +27,8 @@ const defaultSettings: AppSettings = {
   theme: 'light',
   themePreset: 'pine',
   fontSize: 14,
-  fontFamily: '"MiSans", "PingFang SC", sans-serif',
-  codeFontFamily: '"JetBrains Mono", monospace',
+  fontFamily: "'LXGW WenKai', '霞鹜文楷', 'Noto Serif CJK SC', 'PingFang SC', serif",
+  codeFontFamily: '"JetBrains Mono", "JetBrainsMono NF", "Fira Code", monospace',
   editorMode: 'live',
   focusHidePreview: true,
   materialsApiKeys: {
@@ -68,12 +71,26 @@ function getSettingsPath(): string {
   return join(getDataDir(), 'settings.json')
 }
 
+// 旧版默认字体（MiSans 未随应用打包，且会盖掉内置的霞鹜文楷）→ 迁移为新默认值
+const LEGACY_DEFAULT_FONTS: Record<string, string> = {
+  '"MiSans", "PingFang SC", sans-serif': defaultSettings.fontFamily,
+  '"JetBrains Mono", monospace': defaultSettings.codeFontFamily
+}
+
+function migrateLegacyFonts(settings: AppSettings): AppSettings {
+  return {
+    ...settings,
+    fontFamily: LEGACY_DEFAULT_FONTS[settings.fontFamily] ?? settings.fontFamily,
+    codeFontFamily: LEGACY_DEFAULT_FONTS[settings.codeFontFamily] ?? settings.codeFontFamily
+  }
+}
+
 export async function readSettings(): Promise<AppSettings> {
   const settingsPath = getSettingsPath()
   if (!existsSync(settingsPath)) return { ...defaultSettings }
   try {
     const content = await readFile(settingsPath, 'utf-8')
-    return { ...defaultSettings, ...JSON.parse(content) }
+    return migrateLegacyFonts({ ...defaultSettings, ...JSON.parse(content) })
   } catch {
     return { ...defaultSettings }
   }

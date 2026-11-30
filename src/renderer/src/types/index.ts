@@ -30,7 +30,7 @@ export interface SearchResult {
 export type ThemeMode = 'light' | 'dark' | 'auto'
 
 /** 主题预设（配色方案），对应 assets/styles/themes/ 下的 CSS 文件 */
-export type ThemePreset = 'pine' | 'steel'
+export type ThemePreset = 'pine' | 'steel' | 'celadon' | 'ember' | 'iris' | 'sakura' | 'graphite'
 
 export interface AppSettings {
   theme: ThemeMode

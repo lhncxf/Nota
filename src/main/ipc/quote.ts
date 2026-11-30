@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import { fetchJson } from '../utils/fetch-json'
 
 interface HitokotoResult {
   hitokoto: string
@@ -15,33 +16,14 @@ interface GushiciResult {
 
 export function registerQuoteIPC(): void {
   ipcMain.handle('quote:say', async (): Promise<HitokotoResult | null> => {
-    try {
-      const res = await fetch('https://v1.hitokoto.cn')
-      if (!res.ok) return null
-      const data = await res.json()
-      return {
-        hitokoto: data.hitokoto || '',
-        from: data.from || '',
-        from_who: data.from_who || ''
-      }
-    } catch {
-      return null
-    }
+    const data = await fetchJson<HitokotoResult>('https://v1.hitokoto.cn')
+    if (!data?.hitokoto) return null
+    return { hitokoto: data.hitokoto, from: data.from || '', from_who: data.from_who || '' }
   })
 
   ipcMain.handle('quote:poem', async (): Promise<GushiciResult | null> => {
-    try {
-      const res = await fetch('https://v1.jinrishici.com/all.json')
-      if (!res.ok) return null
-      const data = await res.json()
-      return {
-        content: data.content || '',
-        origin: data.origin || '',
-        author: data.author || '',
-        category: data.category || ''
-      }
-    } catch {
-      return null
-    }
+    const data = await fetchJson<GushiciResult>('https://v1.jinrishici.com/all.json')
+    if (!data?.content) return null
+    return { content: data.content, origin: data.origin || '', author: data.author || '', category: data.category || '' }
   })
 }

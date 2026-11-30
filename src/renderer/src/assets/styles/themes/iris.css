@@ -1,0 +1,73 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   主题预设 · 鸢尾（Iris）— 冷灰紫底 · 紫罗兰点缀
+   每个预设只定义基色（表面 / 文字 / 强调 / 边框 / 圆角 / 阴影）；
+   accent 的派生色（accent-light、bg-hover、selection、cm-selection 等）
+   由 main.css 中的 color-mix() 公式自动计算，无需在此展开。
+   ═══════════════════════════════════════════════════════════════════════ */
+
+html[data-theme-preset='iris'] {
+  /* ── 圆角（偏锐利） ── */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  /* ── 阴影（紫灰调） ── */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-sm: 0 2px 8px rgba(46, 38, 84, 0.05);
+  --shadow-md: 0 8px 24px rgba(46, 38, 84, 0.08);
+  --shadow-lg: 0 14px 36px rgba(46, 38, 84, 0.10);
+  --shadow-xl: 0 24px 64px rgba(36, 30, 66, 0.16);
+  --shadow-modal: 0 26px 80px rgba(36, 30, 66, 0.16);
+
+  /* ── 表面色（冷灰紫） ── */
+  --bg-app: #f2f1f6;
+  --bg-surface: #fcfcfe;
+  --bg-elevated: #e9e7f1;
+  --bg-sidebar: #ebe9f3;
+  --bg-overlay: rgba(30, 26, 46, 0.34);
+
+  /* ── 文字色（墨紫黑） ── */
+  --text-primary: #232030;
+  --text-secondary: #5f5b72;
+  --text-tertiary: #8d89a1;
+
+  /* ── 强调色（紫罗兰） ── */
+  --accent: #6e56cf;
+  --accent-hover: #5b46b8;
+
+  /* ── 边框 ── */
+  --border-light: #e7e5ef;
+  --border-default: #d9d6e4;
+}
+
+html[data-theme-preset='iris'][data-theme-mode='dark'] {
+  /* ── 阴影（深色下更深） ── */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.40);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.50);
+  --shadow-xl: 0 24px 64px rgba(0, 0, 0, 0.42);
+  --shadow-modal: 0 26px 80px rgba(0, 0, 0, 0.55);
+
+  /* ── 表面色（暗夜紫） ── */
+  --bg-app: #17161d;
+  --bg-surface: #1f1e27;
+  --bg-elevated: #282634;
+  --bg-sidebar: #1c1b23;
+  --bg-overlay: rgba(0, 0, 0, 0.55);
+
+  /* ── 文字色 ── */
+  --text-primary: #e9e8f0;
+  --text-secondary: #aaa8bd;
+  --text-tertiary: #7e7b93;
+
+  /* ── 强调色（深色下调亮） ── */
+  --accent: #a99bea;
+  --accent-hover: #bbafeb;
+
+  /* ── 边框 ── */
+  --border-light: #2e2c3a;
+  --border-default: #3a3849;
+}

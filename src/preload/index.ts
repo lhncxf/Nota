@@ -82,7 +82,7 @@ export interface MaterialSearchResult {
 
 export interface AppSettings {
   theme: 'light' | 'dark' | 'auto'
-  themePreset: 'pine' | 'steel'
+  themePreset: 'pine' | 'steel' | 'celadon' | 'ember' | 'iris' | 'sakura' | 'graphite'
   fontSize: number
   fontFamily: string
   codeFontFamily: string
@@ -195,6 +195,9 @@ const api = {
   quote: {
     say: (): Promise<{ hitokoto: string; from: string; from_who: string } | null> => ipcRenderer.invoke('quote:say'),
     poem: (): Promise<{ content: string; origin: string; author: string; category: string } | null> => ipcRenderer.invoke('quote:poem')
+  },
+  onthisday: {
+    events: (): Promise<{ title: string; year: string; description: string; link: string; eventType: string }[] | null> => ipcRenderer.invoke('onthisday:events')
   },
   daily: {
     open: (date?: string): Promise<{ path: string; created: boolean }> => ipcRenderer.invoke('daily:open', date),
