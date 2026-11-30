@@ -47,7 +47,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted, onUnmounted } from 'vue'
+import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useFileStore } from '@/stores/files'
 import { useTabStore } from '@/stores/tabs'
@@ -288,7 +288,8 @@ function handleMenuAction(action: string) {
       break
     case 'help':
       showSettings.value = true
-      document.dispatchEvent(new Event('settings-show-guide'))
+      // 等 SettingsModal(v-if) 挂载完成、监听注册后再派发,否则冷启动时事件丢失
+      void nextTick(() => document.dispatchEvent(new Event('settings-show-guide')))
       break
     case 'new-note':
       createNewNote()

@@ -56,12 +56,12 @@ All user data lives inside the vault directory. A minimal `vault-config.json` in
 - `getVaultPath()` in `src/main/ipc/settings.ts` resolves the vault path from `vault-config.json`, defaulting to iCloud.
 - `getDataDir()` in the same file returns `<vault>/data/` and ensures it exists.
 - The `nota-vault://` protocol handler blocks access to `data/` for security.
-- On startup, `initAppData()` migrates old data from `userData/data/` to `<vault>/.data/` (one-time migration).
+- `vault-config.json` itself lives at `userData/data/vault-config.json` (outside the vault); there is no other data migration on startup.
 
 ## Key Conventions
 
 - **Renderer has zero Node access.** Cannot use `Buffer`, `fs`, `path`, etc. All Node operations must go through IPC → main process. Do not import `gray-matter` in renderer (it uses `Buffer`).
-- **Image paths** in preview use `nota-vault://relativePath` protocol. In editor source, images use relative paths like `../../.assets/img.png` (depth-dependent). `mdAssetsToRelativePaths()` in Editor.vue converts `.assets/` to proper relative paths on save.
+- **Image paths** in preview use `nota-vault://relativePath` protocol. In editor source, images use relative paths like `../../assets/img.png` (depth-dependent). `mdAssetsToRelativePaths()` in Editor.vue converts `assets/` to proper relative paths on save.
 - **Frontmatter**: Parsed with `gray-matter` in main process only. Renderer uses `parseNoteContent()` (Editor.vue) for string-based YAML parsing. `stores/properties.ts` is a pure state container (no disk writes); `PropertiesBar.vue` (row below the editor toolbar) edits fields. A deep watcher in Editor.vue syncs field changes into `currentFrontmatter` and reuses the same 1s-debounced `saveNote()` — body and frontmatter share a single write path (never let properties write to disk independently, or the two save paths race and overwrite each other).
 - **History**: Stored as full snapshots in `<vault>/history/<relative-path>/<timestamp>.md`. Max 10 per note (`MAX_VERSIONS` in `history.ts`). Created on every `fs:write-note`, but skipped when the content is identical to the latest snapshot (content dedupe).
 - **File tree** skips `.`-prefixed entries, `HIDDEN_FILES`, and system dirs (`assets/data/history/templates/trash`, see `src/main/utils/system-dirs.ts`) via `isHiddenFile()` in `filesystem.ts`. Favorites appear in a pinned section above the tree, persisted in settings as `favorites: string[]`.

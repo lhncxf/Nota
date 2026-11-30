@@ -7,3 +7,6 @@ out/
 .env.*
 !.env.example
 *.tsbuildinfo
+
+# 本地手测用的 Markdown 演示笔记，不入库
+/markdown-showcase.md

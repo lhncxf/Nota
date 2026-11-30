@@ -412,10 +412,12 @@ function openExternal(url: string) {
 const apiKeysEditable = ref(false)
 
 onMounted(async () => {
+  // 先注册监听再 await:菜单「帮助文档」在 nextTick 后即派发,
+  // 若监听晚于首个 await 注册,设置窗口冷启动时会错过事件
+  document.addEventListener('settings-show-guide', showGuidePage)
   vaultPath.value = await window.api.fs.getVaultPath()
   loadHistoryFiles()
   loadAssets()
-  document.addEventListener('settings-show-guide', showGuidePage)
 })
 
 function showGuidePage() {

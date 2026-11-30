@@ -256,10 +256,6 @@ function handleSelect(path: string, name: string) {
   tabStore.openTab(path, name)
 }
 
-function handleTocClick(id: string) {
-  window.dispatchEvent(new CustomEvent('toc-navigate', { detail: { id } }))
-}
-
 watch(() => tabStore.activeTab?.path, (path) => {
   if (path) {
     filetreeExpanded.value = true

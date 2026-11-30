@@ -30,7 +30,7 @@ See `AGENTS.md` for: vault directory structure, component inventory, IPC handler
 
 **Renderer has zero Node access.** Cannot use `Buffer`, `fs`, `path`, etc. All Node operations must go through IPC → main process. Do not import `gray-matter` in renderer (it uses `Buffer`).
 
-**Image paths**: Preview uses `nota-vault://relativePath` protocol. Editor source uses relative paths (`../../.assets/img.png`). `mdAssetsToRelativePaths()` in Editor.vue converts `.assets/` to proper relative paths on save.
+**Image paths**: Preview uses `nota-vault://relativePath` protocol. Editor source uses relative paths (`../../assets/img.png`). `mdAssetsToRelativePaths()` in Editor.vue converts `assets/` to proper relative paths on save.
 
 **Frontmatter**: Parsed with `gray-matter` in main process only. Renderer uses manual `parseNoteContent()` for YAML. Editing via `PropertiesBar.vue` + `stores/properties.ts` (pure state); Editor.vue's deep watcher syncs changes into `currentFrontmatter` and saves through the same debounced `saveNote()` — body and frontmatter must share one write path.
 
