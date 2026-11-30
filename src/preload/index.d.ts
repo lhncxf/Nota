@@ -1,4 +1,4 @@
-import { FileNode, NoteData, SearchResult, AppSettings, HistoryEntry, HistoryFileSummary, TemplateInfo, VaultStats, MaterialItem, MaterialSearchResult } from './index'
+import { FileNode, NoteData, SearchResult, TagGroup, AppSettings, HistoryEntry, HistoryFileSummary, TemplateInfo, VaultStats, MaterialItem, MaterialSearchResult } from './index'
 import type { BacklinkItem } from '../main/ipc/backlinks'
 import type { EpubReadingState } from '../main/ipc/epub'
 export interface NotaAPI {
@@ -25,6 +25,7 @@ export interface NotaAPI {
   }
   search: {
     fulltext(query: string): Promise<SearchResult[]>
+    tags(): Promise<TagGroup[]>
   }
   settings: {
     get(): Promise<AppSettings>
@@ -78,10 +79,6 @@ export interface NotaAPI {
     download(source: 'unsplash' | 'pexels' | 'pixabay', type: 'photo' | 'video', downloadUrl: string, id: string): Promise<string | null>
     onProgress(callback: (pct: number) => void): () => void
   }
-  export: {
-    html(notePath: string): Promise<{ success: boolean; reason?: string }>
-    pdf(notePath: string): Promise<{ success: boolean; reason?: string }>
-  }
   backlinks: {
     scan(notePath: string): Promise<BacklinkItem[]>
   }
@@ -106,6 +103,8 @@ export interface NotaAPI {
     loadState(path: string): Promise<EpubReadingState | null>
     saveState(path: string, state: EpubReadingState): Promise<boolean>
   }
+  /** 原生菜单动作（main → renderer），返回取消订阅函数 */
+  onMenuAction(callback: (action: string) => void): () => void
 }
 
 declare global {

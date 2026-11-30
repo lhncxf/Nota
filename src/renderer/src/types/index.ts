@@ -39,7 +39,6 @@ export interface AppSettings {
   fontFamily: string
   codeFontFamily: string
   vaultPath: string | null
-  editorLayout: 'horizontal' | 'horizontal-reverse' | 'vertical' | 'vertical-reverse'
   /** 编辑器模式：source = 纯源码，live = 实时预览（Obsidian 式） */
   editorMode: 'source' | 'live'
   focusHidePreview: boolean

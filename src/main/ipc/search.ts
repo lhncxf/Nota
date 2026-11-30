@@ -31,6 +31,31 @@ function isLocked(path: string, lockPaths: Set<string>): boolean {
 }
 
 export function registerSearchIPC(): void {
+  /** 标签清单:扫描全部笔记 frontmatter 的 tags 字段(数组或单值),锁定笔记跳过 */
+  ipcMain.handle('search:tags', async () => {
+    await noteIndex.ensureBuilt()
+    const lockPaths = getLockPaths()
+    const tagMap = new Map<string, { path: string; name: string }[]>()
+    for (const note of noteIndex.getAll()) {
+      if (isLocked(note.path, lockPaths)) continue
+      const raw = note.frontmatter?.tags
+      const tags = Array.isArray(raw)
+        ? raw
+        : typeof raw === 'string' && raw.trim()
+          ? [raw]
+          : []
+      for (const t of tags) {
+        const tag = String(t).trim()
+        if (!tag) continue
+        if (!tagMap.has(tag)) tagMap.set(tag, [])
+        tagMap.get(tag)!.push({ path: note.path, name: note.name })
+      }
+    }
+    return Array.from(tagMap.entries())
+      .map(([tag, notes]) => ({ tag, count: notes.length, notes }))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'zh'))
+  })
+
   ipcMain.handle('search:fulltext', async (_, query: string) => {
     if (!query.trim()) return []
 

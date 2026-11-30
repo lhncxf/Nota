@@ -44,6 +44,41 @@
         </div>
       </div>
 
+      <!-- 标签区域 -->
+      <div v-if="tags.length > 0" class="favorites-section" :class="{ 'section-expanded': tagsExpanded }">
+        <div class="section-header" @click="toggleTagsSection">
+          <Icon icon="lucide:tags" width="13" height="13" class="section-header-icon" />
+          <span class="section-title">标签</span>
+          <span class="section-count">{{ tags.length }}</span>
+          <Icon :icon="tagsExpanded ? 'lucide:chevron-down' : 'lucide:chevron-right'" width="13" height="13" class="section-chevron" />
+        </div>
+        <div v-show="tagsExpanded" class="section-body">
+          <div class="tags-cloud">
+            <button
+              v-for="g in tags"
+              :key="g.tag"
+              class="tag-chip"
+              :class="{ active: selectedTag === g.tag }"
+              @click="selectTag(g.tag)"
+            >
+              {{ g.tag }}<span class="tag-chip-count">{{ g.count }}</span>
+            </button>
+          </div>
+          <div v-if="selectedTag" class="tag-notes">
+            <div
+              v-for="note in selectedTagNotes"
+              :key="note.path"
+              class="favorites-item"
+              :class="{ active: tabStore.activeTab?.path === note.path }"
+              @click="tabStore.openTab(note.path)"
+            >
+              <Icon icon="lucide:file-type" width="14" height="14" class="favorites-item-icon" />
+              <span class="favorites-item-name">{{ note.name }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- 文件树区域 -->
       <div class="filetree-section" :class="{ 'section-expanded': filetreeExpanded }">
         <div class="section-header" @click="filetreeExpanded = !filetreeExpanded">
@@ -73,7 +108,6 @@
         </div>
       </div>
 
-      <!-- 目录/属性/反链已迁移至编辑器悬浮按钮 -->
     </div>
   </aside>
 </template>
@@ -83,10 +117,6 @@ import { ref, computed, nextTick, watch, onMounted } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useFileStore } from '@/stores/files'
 import { useTabStore } from '@/stores/tabs'
-import { useBacklinkStore } from '@/stores/backlinks'
-import type { BacklinkItem } from '@/stores/backlinks'
-import { usePropStore } from '@/stores/properties'
-import { useTocStore } from '@/stores/toc'
 import { useSettingsStore } from '@/stores/settings'
 import FileTree from '@/components/FileTree.vue'
 
@@ -101,23 +131,43 @@ const emit = defineEmits<{
 
 const fileStore = useFileStore()
 const tabStore = useTabStore()
-const backlinkStore = useBacklinkStore()
-const propStore = usePropStore()
-const tocStore = useTocStore()
 const settingsStore = useSettingsStore()
 
 const isDragOverRoot = ref(false)
 const favoritesExpanded = ref(false)
 const filetreeExpanded = ref(true)
 const fileActionsOpen = ref(false)
-const tocExpanded = ref(false)
-const propsExpanded = ref(false)
-const backlinksExpanded = ref(false)
 const sidebarHeaderNoDrag = ref(false)
 
 watch(() => settingsStore.favorites.length, (count) => {
   favoritesExpanded.value = count > 0
 }, { immediate: true })
+
+/** 标签区:扫描全库 frontmatter 的 tags(数组或单值),点击标签筛选笔记 */
+const tags = ref<{ tag: string; count: number; notes: { path: string; name: string }[] }[]>([])
+const tagsExpanded = ref(false)
+const selectedTag = ref<string | null>(null)
+const selectedTagNotes = computed(
+  () => tags.value.find(t => t.tag === selectedTag.value)?.notes || []
+)
+
+async function loadTags() {
+  try {
+    tags.value = await window.api.search.tags()
+  } catch {
+    /* 静默,下次展开重试 */
+  }
+}
+loadTags()
+
+function toggleTagsSection() {
+  tagsExpanded.value = !tagsExpanded.value
+  if (tagsExpanded.value) loadTags()
+}
+
+function selectTag(tag: string) {
+  selectedTag.value = selectedTag.value === tag ? null : tag
+}
 
 function openDaily() {
   document.dispatchEvent(new Event('open-daily'))
@@ -144,9 +194,6 @@ function handleHeaderMouseDown(e: MouseEvent) {
   }
 }
 
-const addingProp = ref(false)
-const newPropKey = ref('')
-const newPropVal = ref('')
 let rootDragCounter = 0
 
 function handleRootDragOver(e: DragEvent) {
@@ -211,71 +258,6 @@ function handleSelect(path: string, name: string) {
 
 function handleTocClick(id: string) {
   window.dispatchEvent(new CustomEvent('toc-navigate', { detail: { id } }))
-}
-
-function formatPropValue(val: unknown): string {
-  if (Array.isArray(val)) return `[ ${val.join(', ')} ]`
-  if (val === null || val === undefined) return ''
-  return String(val)
-}
-
-function formatPropTooltip(val: unknown): string {
-  if (Array.isArray(val)) return val.map((v, i) => `${i + 1}. ${v}`).join('\n')
-  return String(val ?? '')
-}
-
-function formatEditValue(val: unknown): string {
-  if (Array.isArray(val)) return val.join(', ')
-  if (val === null || val === undefined) return ''
-  return String(val)
-}
-
-const editingPropKey = ref<string | null>(null)
-const editPropInputRef = ref<HTMLInputElement | null>(null)
-
-function startEditProp(key: string) {
-  editingPropKey.value = key
-  nextTick(() => editPropInputRef.value?.focus())
-}
-
-let editPropGuard = false
-
-function confirmEditProp(key: string, raw: string) {
-  if (editPropGuard) return
-  editPropGuard = true
-  editingPropKey.value = null
-  const trimmed = raw.trim()
-  if (!trimmed) { propStore.remove(key); editPropGuard = false; return }
-  if (trimmed.includes(',')) {
-    propStore.set(key, trimmed.split(',').map(s => s.trim()).filter(Boolean))
-  } else {
-    propStore.set(key, trimmed)
-  }
-  editPropGuard = false
-}
-
-function confirmAddProp() {
-  const key = newPropKey.value.trim()
-  const raw = newPropVal.value.trim()
-  if (!key) return
-  if (raw.includes(',')) {
-    propStore.set(key, raw.split(',').map(s => s.trim()).filter(Boolean))
-  } else {
-    propStore.set(key, raw || '')
-  }
-  addingProp.value = false
-  newPropKey.value = ''
-  newPropVal.value = ''
-}
-
-function cancelAddProp() {
-  addingProp.value = false
-  newPropKey.value = ''
-  newPropVal.value = ''
-}
-
-function handleBacklinkClick(item: BacklinkItem) {
-  tabStore.openTab(item.path, item.name)
 }
 
 watch(() => tabStore.activeTab?.path, (path) => {
@@ -786,6 +768,47 @@ watch(() => fileStore.highlightPath, async (path) => {
   flex-shrink: 0;
   opacity: 0.5;
   transition: opacity 0.15s;
+}
+
+/* 标签区 */
+.tags-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px 2px;
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 9px;
+  border-radius: 999px;
+  font-size: var(--fs-12);
+  color: var(--text-secondary);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color-subtle);
+  transition: all 0.15s;
+}
+
+.tag-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.tag-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-white);
+}
+
+.tag-chip-count {
+  font-size: 10px;
+  opacity: 0.6;
+}
+
+.tag-notes {
+  padding: 6px 8px 4px;
 }
 
 .favorites-item:hover .favorites-item-icon {

@@ -10,7 +10,6 @@ interface AppSettings {
   fontSize: number
   fontFamily: string
   codeFontFamily: string
-  editorLayout: 'horizontal' | 'horizontal-reverse' | 'vertical' | 'vertical-reverse'
   editorMode: 'source' | 'live'
   focusHidePreview: boolean
   materialsApiKeys: {
@@ -27,7 +26,6 @@ const defaultSettings: AppSettings = {
   fontSize: 14,
   fontFamily: '"MiSans", "PingFang SC", sans-serif',
   codeFontFamily: '"JetBrains Mono", monospace',
-  editorLayout: 'horizontal',
   editorMode: 'live',
   focusHidePreview: true,
   materialsApiKeys: {

@@ -203,7 +203,7 @@
               <button class="storage-btn storage-btn-sm" @click="loadHistoryFiles">刷新</button>
             </div>
             <div class="storage-info">
-              <p class="storage-text">自动保存编辑版本，每篇笔记最多保留 50 个版本。</p>
+              <p class="storage-text">内容有变化才留存快照，每篇笔记最多保留 10 个版本。</p>
               <div v-if="historyFiles.length === 0" class="asset-empty">暂无历史版本</div>
               <template v-else>
                 <div class="asset-stats">共 {{ historyFiles.length }} 篇笔记有历史版本</div>
@@ -322,7 +322,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useSettingsStore } from '@/stores/settings'
 import { confirm as confirmDialog } from '@/utils/dialog'
@@ -415,6 +415,15 @@ onMounted(async () => {
   vaultPath.value = await window.api.fs.getVaultPath()
   loadHistoryFiles()
   loadAssets()
+  document.addEventListener('settings-show-guide', showGuidePage)
+})
+
+function showGuidePage() {
+  activePage.value = 'guide'
+}
+
+onBeforeUnmount(() => {
+  document.removeEventListener('settings-show-guide', showGuidePage)
 })
 
 async function handleChangeVault() {

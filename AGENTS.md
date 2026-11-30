@@ -23,7 +23,7 @@ Three-process Electron app:
 
 IPC naming: `domain:action` (e.g. `fs:write-note`, `history:clear`). All use `ipcMain.handle`/`ipcRenderer.invoke`.
 
-Window: frameless (`frame: false` + `titleBarStyle: 'hiddenInset'`, traffic lights at 16,16). App-wide drag regions use `-webkit-app-region: drag`; interactive elements must be `no-drag`.
+Window: frameless (`frame: false` + `titleBarStyle: 'hiddenInset'`, traffic lights at 16,16). App-wide drag regions use `-webkit-app-region: drag`; interactive elements must be `no-drag`. A Chinese native application menu is set via `setupApplicationMenu()` in `src/main/index.ts`; menu clicks forward to the renderer through the `menu:action` channel (`onMenuAction` in preload → `handleMenuAction()` in App.vue).
 
 ## Data Storage
 
@@ -33,44 +33,44 @@ All user data lives inside the vault directory. A minimal `vault-config.json` in
 
 ```
 <vault>/
-├── .assets/              # Attached images and files
+├── assets/               # Attached images and files (plain name — cloud drives don't sync dot-dirs; skipped via isSystemDir())
 │   ├── unsplash/         # Downloaded from Unsplash (material center)
 │   ├── pexels/           # Downloaded from Pexels (material center)
 │   └── pixabay/          # Downloaded from Pixabay (material center)
-├── .daily/               # Daily journal notes (YYYY-MM-DD.md)
-├── .data/                # User data (auto-managed, protocol-blocked)
+├── .daily/               # Daily journal notes (YYYY-MM-DD.md) — kept dot-prefixed, managed only via daily:* IPC
+├── data/                 # User data (auto-managed, protocol-blocked)
 │   ├── settings.json     # Theme, color scheme, font, editor layout, API keys, favorites, etc.
 │   ├── window-state.json # Window position/size
 │   ├── note-locks.json   # Locked note paths
 │   └── lock-password.json # scrypt password hash + salt
-├── .history/             # Version snapshots
+├── history/              # Version snapshots
 │   └── <relative-path>/
 │       └── <timestamp>.md
-├── .templates/           # Note templates (user-customizable)
-├── .trash/               # Deleted items (soft delete)
+├── templates/            # Note templates (user-customizable)
+├── trash/                # Deleted items (soft delete)
 │   ├── <item>
 │   └── <item>.meta.json
 └── <user folders and .md files>
 ```
 
 - `getVaultPath()` in `src/main/ipc/settings.ts` resolves the vault path from `vault-config.json`, defaulting to iCloud.
-- `getDataDir()` in the same file returns `<vault>/.data/` and ensures it exists.
-- The `nota-vault://` protocol handler blocks access to `.data/` for security.
+- `getDataDir()` in the same file returns `<vault>/data/` and ensures it exists.
+- The `nota-vault://` protocol handler blocks access to `data/` for security.
 - On startup, `initAppData()` migrates old data from `userData/data/` to `<vault>/.data/` (one-time migration).
 
 ## Key Conventions
 
 - **Renderer has zero Node access.** Cannot use `Buffer`, `fs`, `path`, etc. All Node operations must go through IPC → main process. Do not import `gray-matter` in renderer (it uses `Buffer`).
 - **Image paths** in preview use `nota-vault://relativePath` protocol. In editor source, images use relative paths like `../../.assets/img.png` (depth-dependent). `mdAssetsToRelativePaths()` in Editor.vue converts `.assets/` to proper relative paths on save.
-- **Frontmatter**: Parsed with `gray-matter` in main process only. Renderer uses `parseNoteContent()` (Editor.vue) for string-based YAML parsing. `stores/properties.ts` holds reactive fields and auto-saves with 500ms debounce via `fs:write-note` (property panel UI was removed; store remains).
-- **History**: Stored as full snapshots in `<vault>/.history/<relative-path>/<timestamp>.md`. Max 50 per note (`MAX_VERSIONS` in `history.ts`). Created on every `fs:write-note`.
-- **File tree** skips `.`-prefixed entries and `assets/` directory via `isAllowedPath()` in `filesystem.ts`. Favorites appear in a pinned section above the tree, persisted in settings as `favorites: string[]`.
+- **Frontmatter**: Parsed with `gray-matter` in main process only. Renderer uses `parseNoteContent()` (Editor.vue) for string-based YAML parsing. `stores/properties.ts` is a pure state container (no disk writes); `PropertiesBar.vue` (row below the editor toolbar) edits fields. A deep watcher in Editor.vue syncs field changes into `currentFrontmatter` and reuses the same 1s-debounced `saveNote()` — body and frontmatter share a single write path (never let properties write to disk independently, or the two save paths race and overwrite each other).
+- **History**: Stored as full snapshots in `<vault>/history/<relative-path>/<timestamp>.md`. Max 10 per note (`MAX_VERSIONS` in `history.ts`). Created on every `fs:write-note`, but skipped when the content is identical to the latest snapshot (content dedupe).
+- **File tree** skips `.`-prefixed entries, `HIDDEN_FILES`, and system dirs (`assets/data/history/templates/trash`, see `src/main/utils/system-dirs.ts`) via `isHiddenFile()` in `filesystem.ts`. Favorites appear in a pinned section above the tree, persisted in settings as `favorites: string[]`.
 - **URL paste**: Pasting a bare http(s) URL triggers `web:fetch-title` (Node fetch with 8s timeout) to retrieve the page title, then inserts `[title](url)`. Falls back to `[url](url)` on failure.
 - **All UI strings must be Chinese.** No English text visible to user. Do NOT use `window.confirm()` / `window.alert()` / `window.prompt()`. Use custom dialog components (`ConfirmDialog`, `PromptDialog`, `ToastOverlay`) instead.
 
 ## Editor (CodeMirror 6 + Marked)
 
-The editor in `Editor.vue` uses CodeMirror 6 for source editing and Marked for rendered preview in a fixed left-right split (draggable divider; the `editorLayout` setting in the store is legacy — no component consumes it). A FAB (top-right) toggles preview visibility. Focus mode auto-hides the preview (controlled by `focusHidePreview` setting).
+The editor in `Editor.vue` uses CodeMirror 6 for source editing and Marked for rendered preview in a fixed left-right split (draggable divider). A FAB (top-right) toggles preview visibility and opens the outline panel (`TocPanel.vue` — headings from `stores/toc.ts` with line numbers; clicking jumps via `SourceEditor.focusLine()`). A `PropertiesBar.vue` row below the toolbar edits frontmatter fields. Focus mode auto-hides the preview (controlled by `focusHidePreview` setting).
 
 **Editor modes** (`editorMode` setting, default `live`, toggled in Settings 外观 section):
 
@@ -79,9 +79,9 @@ The editor in `Editor.vue` uses CodeMirror 6 for source editing and Marked for r
 
 Widget DOM sets `pointer-events: none` so clicks fall through to the text layer, which places the cursor inside the construct and reveals raw source.
 
-Shared render pipeline was extracted from Editor.vue into `src/renderer/src/utils/markdown/` — `hljs.ts` (language registration, line wrapping), `media.ts` (path/`?w=&h=` param resolution, `mdAssetsToRelativePaths`), `math.ts` (KaTeX + regexes), `callouts.ts` (types/icons/labels), `mermaid.ts` (shared init + theme-keyed SVG cache), `render.ts` (marked config + `renderMarkdownHtml` + preview mermaid runner). `renderMarkdownHtml(body, notePath)` is the reading-preview pipeline; export (main process) has its own independent one.
+Shared render pipeline was extracted from Editor.vue into `src/renderer/src/utils/markdown/` — `hljs.ts` (language registration, line wrapping), `media.ts` (path/`?w=&h=` param resolution, `mdAssetsToRelativePaths`), `math.ts` (KaTeX + regexes), `callouts.ts` (types/icons/labels), `mermaid.ts` (shared init + theme-keyed SVG cache), `render.ts` (marked config + `renderMarkdownHtml` + preview mermaid runner). `renderMarkdownHtml(body, notePath)` is the reading-preview pipeline.
 
-- **Source editor** (`SourceEditor.vue`): CodeMirror 6 with `basicSetup` (including search/replace). Editor theme auto-follows system (GitHub Light for light mode, One Dark for dark mode). Cmd+B / Cmd+I wrap selection with `**`/`*`. Tab inserts 2 spaces. Image paste (Ctrl+V) and drag-and-drop supported — saves to `.assets/` via `fs:save-image`, inserts markdown with correct relative path.
+- **Source editor** (`SourceEditor.vue`): CodeMirror 6 with `basicSetup` (including search/replace). Editor theme auto-follows system (GitHub Light for light mode, One Dark for dark mode). Cmd+B / Cmd+I wrap selection with `**`/`*`; Cmd+K inserts `[]()` link (wraps selection). Custom Enter/Tab keymap: inside a table row Enter appends an empty row and Tab hops cells (at the last cell Tab appends a row); on a list line Enter continues the prefix (ordered numbers increment, checkboxes reset, empty item exits the list); Tab elsewhere inserts 2 spaces. Image paste (Ctrl+V) and drag-and-drop supported — saves to `assets/` via `fs:save-image`, inserts markdown with correct relative path.
 - **In-editor search**: CodeMirror's built-in search panel (Cmd+F) with highlight-all-matches and replace. Global search (`Cmd+Shift+K` → `SearchOverlay.vue`) navigates to the match and opens CodeMirror's search panel with the same query, leveraging CM6's native match highlighting and navigation.
 - **Preview**: Marked renders markdown to HTML. Code blocks use highlight.js with 18 registered languages. Image/video/audio paths resolved to `nota-vault://` protocol URLs via `resolveMediaSrc()`.
 - **Media inline rendering**: Videos (mp4/mov/avi/mkv/webm) and audio (mp3/wav/ogg/flac/aac/m4a) are rendered as inline `<video>`/`<audio>` elements in preview. Both `![alt](url)` and `[text](url)` syntax work — marked renders as `<img>` or `<a>`, then `resolveMediaSrc()` post-processes the HTML to convert matching extensions to `<video>`/`<audio>` tags.
@@ -118,6 +118,10 @@ User manual and Markdown syntax reference are hardcoded as string constants in `
 | `Cmd+P` | Toggle settings |
 | `Cmd+B` | Bold (wrap with `**`) |
 | `Cmd+I` | Italic (wrap with `*`) |
+| `Cmd+K` | Insert link `[]()` (wraps selection) |
+| `Enter` in table | Append table row |
+| `Tab` in table | Next cell (last cell → append row) |
+| `Enter` on list item | Continue list prefix / exit on empty item |
 | `Cmd+\` | Toggle sidebar |
 | `Esc` | Close overlays/modals, cancel current |
 | `Cmd+V` / Drag-drop | Paste/drag files into editor to auto-insert as markdown links |
@@ -145,12 +149,14 @@ Transitions: use `0.15s` for fast micro-interactions, `0.2s` for panel open/clos
 | Component | Purpose |
 |-----------|---------|
 | `App.vue` | Root layout, global shortcuts, modal orchestration |
-| `Sidebar.vue` | Sidebar: brand header (每日笔记 / 素材库 / 回收站 / 设置 buttons) + 收藏 (favorites) section + 文件树 section with expand/collapse-all and 新建 buttons. 目录/属性/反链 panels were removed (a migration comment and some legacy styles/scripts remain — treat as dead code) |
+| `Sidebar.vue` | Sidebar: brand header (每日笔记 / 素材库 / 回收站 / 设置 buttons) + 收藏 (favorites) section + 标签 (tags cloud via `search:tags`, click a tag to list its notes) section + 文件树 section with expand/collapse-all and 新建 buttons |
 | `FileTree.vue` | Recursive file tree with context menu, drag-drop |
 | `TabBar.vue` | Tab strip with context menu |
 | `Editor.vue` | Main editor with split preview, EPUB/PDF/media viewers, image lightbox, math formulas (KaTeX), Mermaid diagrams, callout blocks, external link handler. Note: version history UI lives in SettingsModal (版本历史 section), not in the editor |
-| `SourceEditor.vue` | CodeMirror 6 wrapper (GFM parse extensions) with typewriter mode support in focus mode; composes `livePreviewExtensions` when `live` prop is on; rebuilds view on theme/live/notePath change |
+| `SourceEditor.vue` | CodeMirror 6 wrapper (GFM parse extensions) with typewriter mode support in focus mode; composes `livePreviewExtensions` when `live` prop is on; rebuilds view on theme/live/notePath change; custom keymap for table cell navigation, list continuation, Cmd+K link |
 | `EditorToolbar.vue` | Formatting button row (bold, italic, heading, quote, list, …) |
+| `PropertiesBar.vue` | Frontmatter property chips below the toolbar (add/edit/remove via propStore) |
+| `TocPanel.vue` | Floating outline panel (headings + line jump), toggled from the FAB |
 | `WelcomeView.vue` | Dashboard: greeting header, quick-action cards (新建笔记 / 每日笔记 / 快速打开), 最近编辑 list, 笔记库概览 stats panel |
 | `SearchOverlay.vue` | Global full-text search overlay |
 | `QuickOpen.vue` | Fuzzy file finder overlay |
@@ -164,24 +170,23 @@ Transitions: use `0.15s` for fast micro-interactions, `0.2s` for panel open/clos
 | `PromptDialog.vue` | Custom text input dialog |
 | `ToastOverlay.vue` | Toast notifications |
 
-Stores: `files` (tree), `tabs` (open tabs + noteCache), `settings`, `search`, `lock`, `backlinks`, `properties` (frontmatter fields), `toc` — note `toc`/`backlinks` stores are currently wired but their panels were removed from the UI.
+Stores: `files` (tree), `tabs` (open tabs + noteCache), `settings`, `search`, `lock`, `backlinks` (IPC exists, no UI consumer), `properties` (frontmatter fields, pure state), `toc` (headings for TocPanel).
 
 ## IPC Handlers
 
 | Domain | File | Key Operations |
 |--------|------|----------------|
 | `fs:*` | `filesystem.ts` | Tree, note CRUD, file ops, images, assets, trash (23 channels) |
-| `search:*` | `search.ts` | Full-text search |
+| `search:*` | `search.ts` | Full-text search, tag listing (`search:tags` scans all frontmatter `tags`, locked notes skipped) |
 | `settings:*` / `vault:*` | `settings.ts` | Get/set settings, vault config, choose/reset vault path |
 | `lock:*` | `lock.ts` | Lock/unlock, password management (9 channels) |
 | `history:*` | `history.ts` | List, read, clear snapshots |
 | `material:*` | `materials.ts` | Search/download from Unsplash/Pexels/Pixabay (API keys from settings.json) |
 | `templates:*` | `templates.ts` | List, read, create, delete |
 | `stats:*` | `stats.ts` | Vault statistics |
-| `export:*` | `export.ts` | Export note as HTML/PDF |
 | `backlinks:*` | `backlinks.ts` | Scan backlinks for a note |
 | `shell:*` | `index.ts` | Open in Finder, open in app-internal BrowserWindow, open external |
-| `quote:*` | `quote.ts` | Daily quote (hitokoto) + poem (gushi.ci) — registered and exposed, but currently no UI consumer |
+| `quote:*` | `quote.ts` | Daily quote (hitokoto) + poem (gushi.ci), rotated per click in WelcomeView |
 | `session:*` | `session.ts` | Save/load/clear tab session for restore on restart |
 | `daily:*` | `daily.ts` | Open/list daily notes (`<vault>/.daily/`) |
 | `web:*` | `web.ts` | Fetch page title for URL paste |

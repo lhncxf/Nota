@@ -273,10 +273,46 @@ onMounted(async () => {
   document.addEventListener('open-material', handleOpenMaterial)
   document.addEventListener('open-trash', handleOpenTrash)
   window.addEventListener('focus', handleWindowFocus)
+  disposeMenuAction = window.api.onMenuAction(handleMenuAction)
   await Promise.all([settingsStore.load(), lockStore.load()])
   await fileStore.loadTree()
   await restoreSession()
 })
+
+let disposeMenuAction: (() => void) | null = null
+
+function handleMenuAction(action: string) {
+  switch (action) {
+    case 'settings':
+      showSettings.value = !showSettings.value
+      break
+    case 'help':
+      showSettings.value = true
+      document.dispatchEvent(new Event('settings-show-guide'))
+      break
+    case 'new-note':
+      createNewNote()
+      break
+    case 'quick-open':
+      quickOpen.value = !quickOpen.value
+      break
+    case 'daily':
+      openTodayDaily()
+      break
+    case 'save':
+      document.dispatchEvent(new Event('save-note'))
+      break
+    case 'toggle-sidebar':
+      sidebarCollapsed.value = !sidebarCollapsed.value
+      break
+    case 'global-search':
+      searchStore.toggleSearch()
+      break
+    case 'focus-mode':
+      toggleFocusMode()
+      break
+  }
+}
 
 async function restoreSession() {
   const data = await window.api.session.load()
@@ -337,6 +373,7 @@ onUnmounted(() => {
   document.removeEventListener('open-material', handleOpenMaterial)
   document.removeEventListener('open-trash', handleOpenTrash)
   window.removeEventListener('focus', handleWindowFocus)
+  disposeMenuAction?.()
 })
 </script>
 

@@ -5,6 +5,9 @@
         <span class="welcome-eyebrow">你的个人知识库</span>
         <h1>{{ greeting }}</h1>
         <p>{{ formattedDate }} · 今天想记下什么？</p>
+        <p v-if="quote" class="welcome-quote" title="点击换一句" @click="loadQuote">
+          「{{ quote.text }}」<small v-if="quote.from">—— {{ quote.from }}</small>
+        </p>
       </div>
       <button class="welcome-new-button" @click="emit('new-note')">
         <Icon icon="lucide:plus" width="16" height="16" />新建笔记
@@ -89,6 +92,7 @@ const emit = defineEmits<{
 
 const stats = ref<VaultStats | null>(null)
 const loading = ref(true)
+const quote = ref<{ text: string; from: string } | null>(null)
 const now = new Date()
 const greeting = computed(() => {
   const hour = now.getHours()
@@ -106,7 +110,36 @@ function relativeTime(timestamp: number) {
   return new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric' }).format(timestamp)
 }
 
+/** 每日摘录:一言(hitokoto)与古诗词(gushi.ci)轮换,点击可换;请求失败静默(不影响页面) */
+let quoteSource: 'say' | 'poem' = 'say'
+async function loadQuote() {
+  try {
+    if (quoteSource === 'say') {
+      const hit = await window.api.quote.say()
+      if (hit) {
+        quote.value = {
+          text: hit.hitokoto,
+          from: [hit.from_who, hit.from].filter(Boolean).join(' · ')
+        }
+      }
+      quoteSource = 'poem'
+    } else {
+      const poem = await window.api.quote.poem()
+      if (poem) {
+        quote.value = {
+          text: poem.content,
+          from: [poem.author, poem.origin].filter(Boolean).join(' · ')
+        }
+      }
+      quoteSource = 'say'
+    }
+  } catch {
+    /* 网络不可用时保持静默 */
+  }
+}
+
 onMounted(async () => {
+  loadQuote()
   try {
     stats.value = await window.api.stats.get()
   } catch {
@@ -123,6 +156,9 @@ onMounted(async () => {
 .welcome-eyebrow,.welcome-section-eyebrow { color:var(--accent); font:600 10px var(--font-code); letter-spacing:.12em; text-transform:uppercase; }
 .welcome-topline h1 { margin-top:12px; color:var(--text-primary); font-size:clamp(30px,3vw,42px); font-weight:500; letter-spacing:-.05em; }
 .welcome-topline p { margin-top:9px; color:var(--text-tertiary); font-size:13px; }
+.welcome-quote { margin-top:12px; max-width:520px; color:var(--text-secondary); font-size:12px; font-style:italic; cursor:pointer; transition:color .15s; }
+.welcome-quote:hover { color:var(--text-primary); }
+.welcome-quote small { font-style:normal; color:var(--text-tertiary); margin-left:4px; }
 .welcome-new-button { display:flex; align-items:center; gap:9px; padding:10px 13px; border-radius:var(--radius-md); background:var(--accent); color:var(--text-inverse); font-size:12px; transition:transform .16s,background .16s; }
 .welcome-new-button:hover { background:var(--accent-hover); transform:translateY(-1px); }
 .welcome-new-button kbd { margin-left:5px; padding:3px 5px; border-radius:5px; color:rgba(255,255,255,.8); background:rgba(255,255,255,.14); font:10px var(--font-code); }

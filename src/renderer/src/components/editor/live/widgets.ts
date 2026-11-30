@@ -1,9 +1,11 @@
-// 实时预览的内联渲染 widget：媒体、数学公式、Mermaid、Callout 标签
+// 实时预览的内联渲染 widget：媒体、数学公式、Mermaid、Callout 标签、代码块
 // widget 的 DOM 指针事件全部关闭（CSS），点击会穿透到文本层，
 // 从而把光标放进语法范围、触发"显示源码"的降级逻辑
+// （代码块 widget 的复制按钮单独恢复事件，见 SourceEditor 的 live-mode 样式）
 import { WidgetType } from '@codemirror/view'
 import katex from 'katex'
 import { renderMermaidInto } from '@/utils/markdown/mermaid'
+import { renderCodeBlockHtml } from '@/utils/markdown/render'
 import {
   resolveRelativeSrc,
   parseImgQueryParams,
@@ -122,6 +124,41 @@ export class MediaWidget extends WidgetType {
       el.draggable = false
       wrap.appendChild(el)
     }
+    return wrap
+  }
+}
+
+export class CodeBlockWidget extends WidgetType {
+  constructor(readonly lang: string, readonly src: string) {
+    super()
+  }
+
+  override eq(other: CodeBlockWidget): boolean {
+    return other.lang === this.lang && other.src === this.src
+  }
+
+  override toDOM() {
+    const wrap = document.createElement('div')
+    wrap.className = 'cm-code-widget'
+    wrap.innerHTML = renderCodeBlockHtml(this.src, this.lang || undefined)
+    // 复制按钮:与阅读预览一致的行为(其余区域事件穿透、点击显源码)
+    const copyBtn = wrap.querySelector('.code-block-copy')
+    copyBtn?.addEventListener('click', () => {
+      const codeEl = wrap.querySelector('code')
+      if (!codeEl) return
+      const text =
+        Array.from(codeEl.querySelectorAll('.hljs-cl'))
+          .map((el) => el.textContent || '')
+          .join('\n') || codeEl.textContent || ''
+      navigator.clipboard.writeText(text).catch(() => {})
+      copyBtn.classList.add('copied')
+      const original = copyBtn.innerHTML
+      copyBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+      setTimeout(() => {
+        copyBtn.classList.remove('copied')
+        copyBtn.innerHTML = original
+      }, 1500)
+    })
     return wrap
   }
 }

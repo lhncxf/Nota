@@ -21,7 +21,6 @@ export const useSettingsStore = defineStore('settings', () => {
   const codeFontFamily = ref('"JetBrains Mono", "JetBrainsMono NF", "Fira Code", monospace')
   const vaultPath = ref<string | null>(null)
   // 固定为左右结构，不可改变
-  const editorLayout = ref<'horizontal' | 'horizontal-reverse' | 'vertical' | 'vertical-reverse'>('horizontal')
   // 编辑器模式：live = 实时预览（默认），source = 纯源码
   const editorMode = ref<'source' | 'live'>('live')
   const focusHidePreview = ref(true)
@@ -73,7 +72,6 @@ export const useSettingsStore = defineStore('settings', () => {
       fontFamily.value = settings.fontFamily || "'LXGW WenKai', '霞鹜文楷', 'Noto Serif CJK SC', 'PingFang SC', serif"
       codeFontFamily.value = settings.codeFontFamily || '"JetBrains Mono", "JetBrainsMono NF", "Fira Code", monospace'
       vaultPath.value = settings.vaultPath
-      editorLayout.value = settings.editorLayout || 'horizontal'
       editorMode.value = normalizeEditorMode(settings.editorMode)
       focusHidePreview.value = settings.focusHidePreview ?? true
       favorites.value = settings.favorites || []
@@ -97,7 +95,6 @@ export const useSettingsStore = defineStore('settings', () => {
       fontFamily.value = updated.fontFamily || "'LXGW WenKai', '霞鹜文楷', 'Noto Serif CJK SC', 'PingFang SC', serif"
       codeFontFamily.value = updated.codeFontFamily || '"JetBrains Mono", "JetBrainsMono NF", "Fira Code", monospace'
       vaultPath.value = updated.vaultPath
-      editorLayout.value = updated.editorLayout || 'horizontal'
       editorMode.value = normalizeEditorMode(updated.editorMode)
       focusHidePreview.value = updated.focusHidePreview ?? true
       favorites.value = updated.favorites || []
@@ -150,7 +147,6 @@ export const useSettingsStore = defineStore('settings', () => {
     fontFamily,
     codeFontFamily,
     vaultPath,
-    editorLayout,
     editorMode,
     focusHidePreview,
     favorites,

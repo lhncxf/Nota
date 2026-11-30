@@ -13,7 +13,8 @@
           <div class="editor-main-body" :class="editorMainBodyClass">
             <div class="editor-content" :style="editorContentStyle">
               <EditorToolbar :editor-ref="sourceEditorRef" />
-              <SourceEditor ref="sourceEditorRef" v-model="sourceText" :editor-theme="settingsStore.activeEditorTheme()" :typewriterMode="!!focusMode" :live="settingsStore.editorMode === 'live'" :note-path="tabStore.activeTab?.path || ''" @scroll="onEditorScroll" @cursor="onCursorChange" />
+              <PropertiesBar />
+              <SourceEditor ref="sourceEditorRef" v-model="sourceText" :editor-theme="settingsStore.activeEditorTheme()" :typewriterMode="!!focusMode" :live="settingsStore.editorMode === 'live'" :note-path="tabStore.activeTab?.path || ''" @scroll="onEditorScroll" @cursor="onCursorChange" @live-open="handleLiveOpen" />
             </div>
             <div v-if="showPreview" class="editor-divider" :class="dividerClass" :style="{ order: 1 }" @mousedown="startDrag"></div>
             <div v-if="showPreview" class="preview-panel" ref="previewPanelRef" @click="handlePreviewClick" @scroll="onPreviewScroll" :style="previewPanelStyle">
@@ -32,11 +33,15 @@
         <!-- 预览切换按钮 -->
         <div class="fab-container">
           <div class="fab-items">
+            <button class="fab-btn" :class="{ active: tocOpen }" @click="tocOpen = !tocOpen" title="大纲">
+              <Icon icon="lucide:list-tree" width="17" height="17" />
+            </button>
             <button class="fab-btn" :class="{ active: showPreview }" @click="showPreview = !showPreview" :title="showPreview ? '隐藏预览' : '显示预览'">
               <Icon :icon="showPreview ? 'lucide:eye' : 'lucide:eye-off'" width="17" height="17" />
             </button>
           </div>
         </div>
+        <TocPanel v-if="tocOpen" @jump="jumpToLine" @close="tocOpen = false" />
       </div>
     </template>
     <div v-if="epubPreviewOpen" class="epub-overlay">
@@ -156,11 +161,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, toRaw } from 'vue'
 import { Icon } from '@iconify/vue'
 import SourceEditor from '@/components/SourceEditor.vue'
 import EditorToolbar from '@/components/EditorToolbar.vue'
+import PropertiesBar from '@/components/PropertiesBar.vue'
+import TocPanel from '@/components/TocPanel.vue'
 import { useTabStore } from '@/stores/tabs'
+import { usePropStore } from '@/stores/properties'
+import { useTocStore } from '@/stores/toc'
 import { useSettingsStore } from '@/stores/settings'
 import { useLockStore } from '@/stores/lock'
 import { useSearchStore } from '@/stores/search'
@@ -170,11 +179,13 @@ import ePub from 'epubjs'
 import 'highlight.js/styles/github.css'
 import 'katex/dist/katex.min.css'
 import { renderMarkdownHtml, renderPreviewMermaid } from '@/utils/markdown/render'
-import { mdAssetsToRelativePaths, getExt } from '@/utils/markdown/media'
+import { mdAssetsToRelativePaths, getExt, resolveRelativeSrc } from '@/utils/markdown/media'
 
 defineProps<{ focusMode?: boolean }>()
 
 const tabStore = useTabStore()
+const propStore = usePropStore()
+const tocStore = useTocStore()
 const settingsStore = useSettingsStore()
 const lockStore = useLockStore()
 const searchStore = useSearchStore()
@@ -549,6 +560,12 @@ async function handlePreviewClick(e: MouseEvent) {
   e.preventDefault()
   e.stopPropagation()
 
+  openVaultLink(href)
+}
+
+/** 打开一个笔记内链接 —— 阅读预览点击与编辑器 ⌘+点击 共用的分发逻辑 */
+async function openVaultLink(rawHref: string) {
+  let href = rawHref
   try { href = decodeURIComponent(href) } catch {}
 
   if (href.startsWith('http://') || href.startsWith('https://')) {
@@ -582,6 +599,16 @@ async function handlePreviewClick(e: MouseEvent) {
 
   const absolutePath = await resolveToAbsolute(vaultRelative)
   window.api.shell.openInFinder(absolutePath)
+}
+
+/** 实时预览模式下的 ⌘/Ctrl+点击:图片进查看器,链接按 openVaultLink 分发 */
+function handleLiveOpen(target: { kind: 'link' | 'image'; href: string; text: string }) {
+  if (target.kind === 'image') {
+    const src = resolveRelativeSrc(target.href, tabStore.activeTab?.path || '')
+    if (src) openImgViewer([src], 0)
+    return
+  }
+  void openVaultLink(target.href)
 }
 
 const epubPreviewOpen = ref(false)
@@ -1077,9 +1104,14 @@ async function loadNote() {
   if (data) {
     sourceText.value = data.body
     currentFrontmatter.value = data.frontmatter || {}
+    propStore.load(tab.path, data.frontmatter)
+    tocStore.parse(data.body, tab.path)
     tabStore.noteCache[tab.path] = { ...data, body: data.body }
   } else {
     sourceText.value = ''
+    currentFrontmatter.value = {}
+    propStore.reset()
+    tocStore.clear()
   }
   loadFileSize()
   updatePreview()
@@ -1123,7 +1155,8 @@ async function saveNote(targetPath?: string | null, showSuccessToast = false) {
   const md = mdAssetsToRelativePaths(sourceText.value, tab.path)
 
   try {
-    const fm = { ...currentFrontmatter.value }
+    // toRaw 剥离 reactive 代理：嵌套数组(如 tags)是 Proxy 时无法通过 IPC 序列化
+    const fm = { ...toRaw(currentFrontmatter.value) }
     await window.api.fs.writeNote(tab.path, md, fm)
     tabStore.noteCache[tab.path] = { frontmatter: fm, body: sourceText.value, path: tab.path }
     tabStore.markClean(tab.id)
@@ -1147,10 +1180,11 @@ function flushSave() {
   }
 }
 
-watch(sourceText, () => {
+watch(sourceText, (val) => {
   if (isLoadingNote) return
   const tab = tabStore.activeTab
   if (tab) {
+    tocStore.parse(val, tab.path)
     tabStore.markDirty(tab.id)
     if (saveTimer) clearTimeout(saveTimer)
     saveTimer = setTimeout(() => {
@@ -1162,6 +1196,32 @@ watch(sourceText, () => {
   }
   updatePreview()
 })
+
+// 属性面板修改 → 同步 currentFrontmatter,复用同一防抖保存(正文与属性单一写盘路径,避免互相覆盖)
+watch(() => propStore.fields, () => {
+  if (isLoadingNote) return
+  const tab = tabStore.activeTab
+  if (!tab) return
+  if (propStore.notePath !== tab.path) return
+  const snapshot = JSON.parse(JSON.stringify(propStore.fields)) as Record<string, unknown>
+  if (JSON.stringify(snapshot) === JSON.stringify(toRaw(currentFrontmatter.value))) return
+  currentFrontmatter.value = snapshot
+  tabStore.markDirty(tab.id)
+  if (saveTimer) clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => {
+    saveTimer = null
+    saveTimerPath = null
+    saveNote()
+  }, 1000)
+  saveTimerPath = tab.path
+}, { deep: true })
+
+const tocOpen = ref(false)
+
+function jumpToLine(line: number) {
+  sourceEditorRef.value?.focusLine(line)
+  tocOpen.value = false
+}
 
 watch(() => tabStore.activeTabId, async (newId, oldId) => {
   // 保存旧标签页的滚动位置
@@ -1734,7 +1794,9 @@ onBeforeUnmount(() => {
 .img-viewer-overlay {
   position: fixed;
   inset: 0;
-  background: var(--bg-modal-backdrop);
+  /* 半透明黑蒙版:图片查看器在亮/暗主题下都用深色底(原先引用的
+     --bg-modal-backdrop 变量未定义,导致蒙版失效) */
+  background: rgba(0, 0, 0, 0.72);
   z-index: 1000;
   display: flex;
   align-items: center;

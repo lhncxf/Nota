@@ -13,25 +13,34 @@ marked.use({
       return `<h${depth} id="${id}">${text}</h${depth}>\n`
     },
     code({ text, lang }: { text: string; lang?: string }) {
-      if (lang === 'mermaid') {
-        return `<pre class="mermaid">${text}</pre>`
-      }
-      const language = lang && hljs.getLanguage(lang) ? lang : ''
-      const label = lang || ''
-      const header = label
-        ? `<div class="code-block-header"><span class="code-block-lang">${label}</span><button class="code-block-copy" title="复制代码"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></div>`
-        : ''
-      if (language) {
-        const highlighted = hljs.highlight(text, { language }).value
-        const numbered = wrapCodeLines(highlighted)
-        return `<div class="code-block-wrapper">${header}<div class="code-block-body"><pre class="hljs-pre"><code class="hljs language-${language}">${numbered}</code></pre></div></div>`
-      }
-      const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      const numbered = wrapCodeLines(escaped)
-      return `<div class="code-block-wrapper">${header}<div class="code-block-body"><pre class="hljs-pre"><code>${numbered}</code></pre></div></div>`
+      return renderCodeBlockHtml(text, lang)
     }
   }
 })
+
+/** 渲染单个代码块为预览 HTML（含行号与语言高亮）——
+ *  阅读预览的 marked 渲染器与编辑器实时预览的代码块 widget 共用 */
+export function renderCodeBlockHtml(src: string, lang?: string): string {
+  if (lang === 'mermaid') {
+    return `<pre class="mermaid">${src}</pre>`
+  }
+  const language = lang && hljs.getLanguage(lang) ? lang : ''
+  const label = lang || ''
+  const header = label
+    ? `<div class="code-block-header"><span class="code-block-lang">${label}</span><button class="code-block-copy" title="复制代码"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></div>`
+    : ''
+  if (language) {
+    const highlighted = hljs.highlight(src, { language }).value
+    const numbered = wrapCodeLines(highlighted)
+    return `<div class="code-block-wrapper">${header}<div class="code-block-body"><pre class="hljs-pre"><code class="hljs language-${language}">${numbered}</code></pre></div></div>`
+  }
+  const escaped = src
+    .replace(/&/g, '&' + 'amp;')
+    .replace(/</g, '&' + 'lt;')
+    .replace(/>/g, '&' + 'gt;')
+  const numbered = wrapCodeLines(escaped)
+  return `<div class="code-block-wrapper">${header}<div class="code-block-body"><pre class="hljs-pre"><code>${numbered}</code></pre></div></div>`
+}
 
 /** 完整渲染一篇笔记正文为预览 HTML（mermaid 除外，需 DOM 就绪后异步处理） */
 export async function renderMarkdownHtml(body: string, notePath: string): Promise<string> {

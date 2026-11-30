@@ -3,10 +3,10 @@
 //  - 光标不在语法结构内：隐藏语法记号 / 替换为渲染 widget（所见即所得）
 //  - 光标进入语法结构内：整段退回显示原始 Markdown（可编辑）
 // 文档本身永远是原始 Markdown 文本，装饰只是视图层 —— 源码即真相，零数据损耗
-import { ViewPlugin, Decoration, type DecorationSet, type ViewUpdate, type EditorView } from '@codemirror/view'
-import { syntaxTree } from '@codemirror/language'
-import { RangeSet, type Extension, type EditorState } from '@codemirror/state'
-import { MathWidget, MermaidWidget, MediaWidget, CalloutChipWidget } from './widgets'
+import { ViewPlugin, Decoration, EditorView, type DecorationSet, type ViewUpdate } from '@codemirror/view'
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
+import { RangeSet, StateEffect, StateField, type Extension, type EditorState, type Text } from '@codemirror/state'
+import { MathWidget, MermaidWidget, MediaWidget, CalloutChipWidget, CodeBlockWidget } from './widgets'
 import { CALLOUT_ICONS, CALLOUT_LABELS, normalizeCalloutType } from '@/utils/markdown/callouts'
 import { INLINE_MATH_RE, BLOCK_MATH_RE } from '@/utils/markdown/math'
 import { isMediaSrc } from '@/utils/markdown/media'
@@ -14,6 +14,8 @@ import { isMediaSrc } from '@/utils/markdown/media'
 interface LiveOpts {
   notePath: string
   theme: 'light' | 'dark'
+  /** ⌘/Ctrl+点击链接或图片时触发(编辑态直接打开),由外层决定打开方式 */
+  onOpenTarget?: (target: { kind: 'link' | 'image'; href: string; text: string }) => void
 }
 
 interface DecoEntry {
@@ -23,27 +25,153 @@ interface DecoEntry {
 }
 
 export function livePreviewExtensions(opts: LiveOpts): Extension {
-  return ViewPlugin.fromClass(
+  // ── 块级装饰(Mermaid 图表 / 块级数学公式)──
+  // CM6 规定 Decoration.replace({ block: true }) 只能由 StateField 提供:
+  // 通过 ViewPlugin 提供会在渲染时抛
+  // "RangeError: Block decorations may not be specified via plugins"。
+  // StateField 拿不到 viewport,这里对全文档扫描;块级目标数量少,代价可接受。
+  const blockField = StateField.define<DecorationSet>({
+    create: (state) => buildBlockDecorations(state, opts),
+    update: (value, tr) =>
+      tr.docChanged || tr.selection || tr.effects.some((e) => e.is(setHover))
+        ? buildBlockDecorations(tr.state, opts)
+        : value,
+    provide: (field) => EditorView.decorations.from(field)
+  })
+
+  // ── 行内装饰(标题/强调/链接/行内代码/图片/Callout/行内公式)──
+  const inlinePlugin = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet
 
       constructor(view: EditorView) {
-        this.decorations = buildDecorations(view, opts)
+        this.decorations = buildDecorations(view, opts, blockField)
       }
 
       update(update: ViewUpdate) {
-        if (update.docChanged || update.selectionSet || update.viewportChanged) {
-          this.decorations = buildDecorations(update.view, opts)
+        if (
+          update.docChanged ||
+          update.selectionSet ||
+          update.viewportChanged ||
+          update.transactions.some((tr) => tr.effects.some((e) => e.is(setHover)))
+        ) {
+          this.decorations = buildDecorations(update.view, opts, blockField)
         }
       }
     },
-    { decorations: (v) => v.decorations }
+    {
+      decorations: (v) => v.decorations,
+      eventHandlers: {
+        /** ⌘/Ctrl+点击:识别链接/图片并交给外层打开(epub/PDF/笔记/外链/图片查看) */
+        mousedown(e: MouseEvent, view: EditorView) {
+          if (!(e.metaKey || e.ctrlKey)) return
+          const pos = view.posAtCoords({ x: e.clientX, y: e.clientY })
+          if (pos == null) return
+
+          let payload: { kind: 'link' | 'image'; href: string; text: string } | null = null
+
+          // 1) 源码态:沿语法树上溯找目标节点(光标在结构内时装饰已退源码)。
+          //    Image 内嵌 Link(alt 部分),要越过它优先归到 Image
+          type NodeLike = { name: string; from: number; to: number; parent: NodeLike | null }
+          let hit: { kind: 'Image' | 'Link'; from: number; to: number } | null = null
+          for (let n: NodeLike | null = syntaxTree(view.state).resolveInner(pos, -1); n; n = n.parent) {
+            if (n.name === 'Image') {
+              hit = { kind: 'Image', from: n.from, to: n.to }
+              break
+            }
+            if (n.name === 'Link' && n.parent?.name !== 'Image') {
+              hit = { kind: 'Link', from: n.from, to: n.to }
+              break
+            }
+          }
+          if (hit) {
+            const raw = view.state.doc.sliceString(hit.from, hit.to)
+            const m = raw.match(
+              hit.kind === 'Image'
+                ? /^!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)$/
+                : /^\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)$/
+            )
+            if (m) payload = { kind: hit.kind === 'Image' ? 'image' : 'link', href: m[2], text: m[1] }
+          }
+
+          // 2) 渲染态:图片被 MediaWidget 整体替换后,posAtCoords 只能取到
+          //    替换区间的边界附近,树定位可能落在节点之外 —— 改查装饰集,
+          //    用 ±1 贴边窗口捕获覆盖该位置的媒体 widget
+          if (!payload) {
+            const from = Math.max(0, pos - 1)
+            const to = Math.min(view.state.doc.length, pos + 1)
+            this.decorations.between(from, to, (_f, _t, deco) => {
+              const w = (deco.spec as { widget?: unknown }).widget
+              if (!payload && w instanceof MediaWidget) {
+                payload = { kind: 'image', href: w.rawSrc, text: w.alt }
+              }
+            })
+          }
+
+          if (!payload) return
+          e.preventDefault()
+          // 返回 true 阻止 CM 把 ⌘+点击处理成「添加多光标」
+          opts.onOpenTarget?.(payload)
+          return true
+        },
+        mousemove(e: MouseEvent, view: EditorView) {
+          const pos = view.posAtCoords({ x: e.clientX, y: e.clientY })
+          if (pos == null) return
+          const cur = view.state.field(hoverField, false)
+          // 粘滞:仍在已命中的块范围内则不动作,避免「退码后装饰消失→
+          // 再探测不命中→又渲染」的乒乓闪烁
+          if (cur && pos >= cur.from && pos <= cur.to) return
+          let hit: HoverRange | null = null
+          view.state.field(blockField, false)?.between(pos, pos, (from, to) => {
+            hit ??= { from, to }
+          })
+          if (hit || cur) {
+            view.dispatch({ effects: setHover.of(hit) })
+          }
+        },
+        mouseleave(_e: MouseEvent, view: EditorView) {
+          if (view.state.field(hoverField, false)) {
+            view.dispatch({ effects: setHover.of(null) })
+          }
+        }
+      }
+    }
   )
+
+  return [blockField, hoverField, inlinePlugin]
 }
 
 /** 光标（任一选区端点）是否落在 [from, to] 内 —— 是则显示原始源码 */
 function cursorInside(state: EditorState, from: number, to: number): boolean {
   return state.selection.ranges.some((r) => r.from <= to && r.to >= from)
+}
+
+// ── 鼠标 hover 预退码 ──
+// block widget 的点击只能映射到块首/块尾附近,无法对准视觉上的具体行。
+// 鼠标移入块级装饰范围时先退回源码,点击即落在真实文本行上;移出恢复渲染。
+interface HoverRange {
+  from: number
+  to: number
+}
+
+const setHover = StateEffect.define<HoverRange | null>()
+
+const hoverField = StateField.define<HoverRange | null>({
+  create: () => null,
+  update: (value, tr) => {
+    if (tr.docChanged) return null // 文档一变,记录的范围即失效
+    for (const e of tr.effects) {
+      if (e.is(setHover)) return e.value
+    }
+    return value
+  }
+})
+
+/** 光标或鼠标 hover 命中块级范围 —— block widget 的退码判定 */
+function cursorOrHoverInside(state: EditorState, from: number, to: number): boolean {
+  if (cursorInside(state, from, to)) return true
+  const hover = state.field(hoverField, false)
+  return !!hover && from <= hover.to && to >= hover.from
 }
 
 function overlaps(list: [number, number][], from: number, to: number): boolean {
@@ -53,12 +181,110 @@ function overlaps(list: [number, number][], from: number, to: number): boolean {
   return false
 }
 
-function buildDecorations(view: EditorView, opts: LiveOpts): DecorationSet {
+/** frontmatter(文档头部的 --- ... --- 块)结束位置,无则 0 */
+function frontmatterEnd(doc: Text): number {
+  if (doc.lines > 1 && doc.line(1).text.trimEnd() === '---') {
+    for (let n = 2; n <= Math.min(doc.lines, 60); n++) {
+      if (/^(---|\.\.\.)\s*$/.test(doc.line(n).text)) return doc.line(n).to
+    }
+  }
+  return 0
+}
+
+/**
+ * 块级装饰集:Mermaid 代码块整体替换为图表 widget、块级数学 $$...$$ 替换为公式 widget。
+ * 只产出 Decoration.replace({ block: true }),必须经 StateField 提供(见 livePreviewExtensions)。
+ */
+function buildBlockDecorations(state: EditorState, opts: LiveOpts): DecorationSet {
+  const doc = state.doc
+  const entries: DecoEntry[] = []
+  // 已处理/需跳过区域:frontmatter、代码、图片 —— 数学扫描要让开
+  const covered: [number, number][] = []
+
+  const fmEnd = frontmatterEnd(doc)
+  if (fmEnd > 0) covered.push([0, fmEnd])
+
+  // ── 围栏代码块:mermaid 替换为图表 widget,其余整体替换为渲染后的
+  //    预览代码块(与阅读视图同管线:高亮/行号/复制按钮)──
+  const tree = ensureSyntaxTree(state, doc.length, 100) ?? syntaxTree(state)
+  tree.iterate({
+    enter: (node) => {
+      if (node.from < fmEnd) return false // frontmatter 内不识别块级结构
+      if (node.name === 'FencedCode') {
+        covered.push([node.from, node.to])
+        const inside = cursorOrHoverInside(state, node.from, node.to)
+        const firstLine = doc.lineAt(node.from)
+        const lastLine = doc.lineAt(node.to)
+        // 块级 widget 必须覆盖整行且不能贴文档首尾,否则退回普通代码块样式(行内路)
+        const canBlock = !inside && firstLine.number !== 1 && lastLine.number !== doc.lines
+        if (canBlock) {
+          const text = doc.sliceString(node.from, node.to)
+          const nl = text.indexOf('\n')
+          const firstLineText = nl === -1 ? text : text.slice(0, nl)
+          const fence = firstLineText.match(/^(`{3,}|~{3,})[ \t]*([\w+#.-]*)/)
+          // 提取正文:去掉首行围栏与末行闭合围栏
+          const lines = text.split('\n')
+          let bodyLines = lines.slice(1)
+          if (bodyLines.length > 0 && /^(`{3,}|~{3,})\s*$/.test(bodyLines[bodyLines.length - 1])) {
+            bodyLines = bodyLines.slice(0, -1)
+          }
+          const lang = fence?.[2] ?? ''
+          const body = bodyLines.join('\n')
+          entries.push({
+            from: firstLine.from,
+            to: lastLine.to,
+            deco: Decoration.replace({
+              block: true,
+              widget:
+                lang.toLowerCase() === 'mermaid'
+                  ? new MermaidWidget(body, opts.theme)
+                  : new CodeBlockWidget(lang, body)
+            })
+          })
+        }
+        return false
+      }
+      if (node.name === 'InlineCode' || node.name === 'Image') {
+        covered.push([node.from, node.to])
+        return false
+      }
+      return true
+    }
+  })
+
+  // ── 块级数学:语法树不解析 $,全文正则扫描(跳过代码区/frontmatter)──
+  for (const m of doc.sliceString(0).matchAll(BLOCK_MATH_RE)) {
+    const start = m.index ?? 0
+    const end = start + m[0].length
+    if (overlaps(covered, start, end)) continue
+    if (cursorOrHoverInside(state, start, end)) continue
+    covered.push([start, end])
+    const sLine = doc.lineAt(start)
+    const eLine = doc.lineAt(end)
+    if (sLine.number === 1 || eLine.number === doc.lines) continue // 块级 widget 不贴文档首尾
+    entries.push({
+      from: sLine.from,
+      to: eLine.to,
+      deco: Decoration.replace({ block: true, widget: new MathWidget(m[1].trim(), true) })
+    })
+  }
+
+  if (entries.length === 0) return Decoration.none
+  return RangeSet.of(entries.map((e) => e.deco.range(e.from, e.to)), true)
+}
+
+function buildDecorations(view: EditorView, opts: LiveOpts, blockField: StateField<DecorationSet>): DecorationSet {
   const state = view.state
   const doc = state.doc
   const ranges: DecoEntry[] = []
-  // 已被整体替换或属于代码的区域：数学公式扫描需要跳过
-  const covered: [number, number][] = []
+  // 块级装饰(Mermaid/块级数学)来自 StateField;行内扫描要让开这些区域,
+  // 既避免双重处理,也避免行内 replace 与 block replace 重叠导致渲染异常
+  const blockRanges: [number, number][] = []
+  state.field(blockField, false)?.between(0, doc.length, (from, to) => {
+    blockRanges.push([from, to])
+  })
+  // 已被整体替换或属于代码的区域：行内公式扫描需要跳过
+  const covered: [number, number][] = [...blockRanges]
 
   const push = (from: number, to: number, deco: Decoration) => {
     if (from > to) return
@@ -73,23 +299,14 @@ function buildDecorations(view: EditorView, opts: LiveOpts): DecorationSet {
   }
 
   // ── frontmatter（文档头部的 --- ... --- 块）：弱化显示，内部语法不做装饰 ──
-  let fmEnd = 0
-  if (doc.lines > 1 && doc.line(1).text.trimEnd() === '---') {
-    for (let n = 2; n <= Math.min(doc.lines, 60); n++) {
+  const fmEnd = frontmatterEnd(doc)
+  if (fmEnd) {
+    for (let n = 1; n <= doc.lines; n++) {
       const line = doc.line(n)
-      if (/^(---|\.\.\.)\s*$/.test(line.text)) {
-        fmEnd = line.to
-        break
-      }
+      lineDeco(line.from, 'cm-frontmatter-line')
+      if (line.to >= fmEnd) break
     }
-    if (fmEnd) {
-      for (let n = 1; n <= doc.lines; n++) {
-        const line = doc.line(n)
-        lineDeco(line.from, 'cm-frontmatter-line')
-        if (line.to >= fmEnd) break
-      }
-      covered.push([0, fmEnd])
-    }
+    covered.push([0, fmEnd])
   }
 
   const inFrontmatter = (from: number) => fmEnd > 0 && from < fmEnd
@@ -127,14 +344,17 @@ function buildDecorations(view: EditorView, opts: LiveOpts): DecorationSet {
   }
 
   // ── 遍历语法树（仅可视区）──
-  let skipBelow = -1
+  // 注意:block widget 会把视口切成多段,skipBelow 必须每段重置;
+  // 且祖先节点(如 Document)的 from 可能早于 skipBelow,只有「整体
+  // 结束于 skipBelow 之前」的节点才真的该剪,否则段首祖先会被误杀
   const tree = syntaxTree(state)
   for (const { from: vFrom, to: vTo } of view.visibleRanges) {
+    let skipBelow = -1
     tree.iterate({
       from: vFrom,
       to: vTo,
       enter: (node) => {
-        if (node.from < skipBelow) return false
+        if (node.from < skipBelow && node.to <= skipBelow) return false
         if (inFrontmatter(node.from)) return false
         const inside = cursorInside(state, node.from, node.to)
 
@@ -245,33 +465,14 @@ function buildDecorations(view: EditorView, opts: LiveOpts): DecorationSet {
             return true
           }
 
-          // ── 围栏代码块：mermaid 整体替换为图表，普通代码块加底色并隐藏围栏 ──
+          // ── 围栏代码块：mermaid 已由 StateField 以块级 widget 替换，
+          //    普通代码块加底色并隐藏围栏记号 ──
           case node.name === 'FencedCode': {
             covered.push([node.from, node.to])
-            const text = doc.sliceString(node.from, node.to)
-            const nl = text.indexOf('\n')
-            const firstLineText = nl === -1 ? text : text.slice(0, nl)
-            const fence = firstLineText.match(/^(`{3,}|~{3,})[ \t]*([\w+#.-]*)/)
-            const firstLine = doc.lineAt(node.from)
-            const lastLine = doc.lineAt(node.to)
-
-            if (fence && fence[2].toLowerCase() === 'mermaid' && !inside) {
-              // 块级 widget 必须覆盖整行且不能贴文档首尾，否则退回普通代码块样式
-              const canBlock = firstLine.number !== 1 && lastLine.number !== doc.lines
-              if (canBlock) {
-                // 提取图表源码：去掉首行围栏与末行闭合围栏
-                const lines = text.split('\n')
-                let bodyLines = lines.slice(1)
-                if (bodyLines.length > 0 && /^(`{3,}|~{3,})\s*$/.test(bodyLines[bodyLines.length - 1])) {
-                  bodyLines = bodyLines.slice(0, -1)
-                }
-                push(firstLine.from, lastLine.to, Decoration.replace({
-                  block: true,
-                  widget: new MermaidWidget(bodyLines.join('\n'), opts.theme)
-                }))
-                skipBelow = lastLine.to
-                return false
-              }
+            if (overlaps(blockRanges, node.from, node.to)) {
+              // 已被块级 widget 整体替换,行内不再做任何装饰
+              skipBelow = doc.lineAt(node.to).to
+              return false
             }
             applyCodeBlockLines(node.from, node.to, inside)
             return false
@@ -296,10 +497,18 @@ function buildDecorations(view: EditorView, opts: LiveOpts): DecorationSet {
             const ctype = cm ? normalizeCalloutType(cm[1]) : null
 
             let pos = node.from
+            const baseLineCls = ctype ? `cm-callout-line cm-callout-${ctype}-line` : 'cm-quote-line'
             while (pos <= node.to) {
               const line = doc.lineAt(pos)
-              lineDeco(line.from, ctype ? `cm-callout-line cm-callout-${ctype}-line` : 'cm-quote-line')
-              if (!inside) {
+              // 首尾行标记:CSS 据此拼出卡片圆角(对齐阅读预览的观感)
+              const isFirst = line.number === firstLine.number
+              const isLast = line.to >= node.to
+              lineDeco(
+                line.from,
+                `${baseLineCls}${isFirst ? ' cm-bq-first' : ''}${isLast ? ' cm-bq-last' : ''}`
+              )
+              // 行内 replace(> 记号隐藏/Callout 标签)不能与块级 widget 的替换范围重叠
+              if (!inside && !overlaps(blockRanges, line.from, line.to)) {
                 const qm = line.text.match(/^( {0,3}>+[ \t]?)+/)
                 if (qm) hide(line.from, line.from + qm[0].length)
                 if (ctype && cm && line.number === firstLine.number) {
@@ -323,21 +532,10 @@ function buildDecorations(view: EditorView, opts: LiveOpts): DecorationSet {
     })
   }
 
-  // ── 数学公式（语法树不解析 $，独立扫描；跳过代码区与已替换区域）──
+  // ── 行内数学公式（语法树不解析 $，独立扫描；跳过代码区与已替换区域，
+  //    含 StateField 生成的块级 $$ 公式 —— 否则 $$x$$ 会被部分匹配成 $x$）──
   for (const { from: vFrom, to: vTo } of view.visibleRanges) {
     const text = state.doc.sliceString(vFrom, vTo)
-
-    for (const m of text.matchAll(BLOCK_MATH_RE)) {
-      const start = vFrom + (m.index ?? 0)
-      const end = start + m[0].length
-      if (overlaps(covered, start, end)) continue
-      if (cursorInside(state, start, end)) continue
-      covered.push([start, end])
-      const sLine = doc.lineAt(start)
-      const eLine = doc.lineAt(end)
-      if (sLine.number === 1 || eLine.number === doc.lines) continue // 块级 widget 不贴文档首尾
-      push(sLine.from, eLine.to, Decoration.replace({ block: true, widget: new MathWidget(m[1].trim(), true) }))
-    }
 
     for (const m of text.matchAll(INLINE_MATH_RE)) {
       const start = vFrom + (m.index ?? 0)

@@ -32,13 +32,13 @@ See `AGENTS.md` for: vault directory structure, component inventory, IPC handler
 
 **Image paths**: Preview uses `nota-vault://relativePath` protocol. Editor source uses relative paths (`../../.assets/img.png`). `mdAssetsToRelativePaths()` in Editor.vue converts `.assets/` to proper relative paths on save.
 
-**Frontmatter**: Parsed with `gray-matter` in main process only. Renderer uses manual `parseNoteContent()` for YAML. Frontmatter editing via `stores/properties.ts` (reactive `fields` object, 500ms debounce auto-save).
+**Frontmatter**: Parsed with `gray-matter` in main process only. Renderer uses manual `parseNoteContent()` for YAML. Editing via `PropertiesBar.vue` + `stores/properties.ts` (pure state); Editor.vue's deep watcher syncs changes into `currentFrontmatter` and saves through the same debounced `saveNote()` — body and frontmatter must share one write path.
 
 **All UI strings must be Chinese.** No English text visible to user. Do NOT use `window.confirm()` / `window.alert()` / `window.prompt()`. Use custom dialog components (`ConfirmDialog`, `PromptDialog`, `ToastOverlay`).
 
-**File tree skips** `.`-prefixed entries and `assets/` directory using `isAllowedPath()` in `src/main/ipc/filesystem.ts`.
+**File tree skips** `.`-prefixed entries, `HIDDEN_FILES`, and system dirs (`assets/data/history/templates/trash`, see `src/main/utils/system-dirs.ts`) via `isHiddenFile()` in `src/main/ipc/filesystem.ts`.
 
-**History**: Full snapshots in `<vault>/.history/<relative-path>/<timestamp>.md`. Max 50 per note. Created on every `fs:write-note`.
+**History**: Full snapshots in `<vault>/history/<relative-path>/<timestamp>.md`. Max 10 per note. Created on every `fs:write-note`, but skipped when content matches the latest snapshot (content dedupe).
 
 ## Adding a New IPC Handler
 
@@ -49,17 +49,19 @@ See `AGENTS.md` for: vault directory structure, component inventory, IPC handler
 
 ## Data Storage
 
-All user data in the vault directory. `vault-config.json` in `userData/data/` stores the vault path (null = default iCloud). Key paths:
-- `<vault>/.data/settings.json` — Theme, font, color scheme, etc.
-- `<vault>/.data/window-state.json` — Window position/size
-- `<vault>/.data/note-locks.json` + `lock-password.json` — Lock feature
-- `<vault>/.assets/` — Attached images and files (including unsplash/pexels/pixabay subdirs)
-- `<vault>/.templates/` — User-customizable note templates
-- `<vault>/.trash/` — Soft-deleted items
+All user data in the vault directory. `vault-config.json` in `userData/data/` stores the vault path (null = default iCloud). System dirs use plain names (not dot-prefixed) for cloud-drive sync, skipped via `isSystemDir()`. Key paths:
+- `<vault>/data/settings.json` — Theme, font, color scheme, etc.
+- `<vault>/data/window-state.json` — Window position/size
+- `<vault>/data/note-locks.json` + `lock-password.json` — Lock feature
+- `<vault>/assets/` — Attached images and files (including unsplash/pexels/pixabay subdirs)
+- `<vault>/.daily/` — Daily notes (dot-prefixed exception, managed via `daily:*` IPC)
+- `<vault>/templates/` — User-customizable note templates
+- `<vault>/trash/` — Soft-deleted items
 
-`getVaultPath()` resolves the vault path; `getDataDir()` returns `<vault>/.data/`.
+`getVaultPath()` resolves the vault path; `getDataDir()` returns `<vault>/data/`.
 
 ## Project-specific
 
 - **Package manager**: pnpm
-- **`nota-vault://` protocol**: Custom protocol for secure vault file access; blocks `.data/` directory
+- **`nota-vault://` protocol**: Custom protocol for secure vault file access; blocks `data/` directory
+- **Native menu**: Chinese application menu set in `src/main/index.ts` (`setupApplicationMenu`); menu clicks forward to the renderer via `menu:action` IPC, dispatched in `App.vue` `handleMenuAction()`

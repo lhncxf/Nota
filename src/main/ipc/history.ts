@@ -4,7 +4,7 @@ import { existsSync } from 'fs'
 import { join } from 'path'
 import { getVaultPath } from './settings'
 
-const MAX_VERSIONS = 50
+const MAX_VERSIONS = 10
 
 function getNoteHistoryDir(relativePath: string): string {
   const vaultPath = getVaultPath()
@@ -17,15 +17,28 @@ async function saveHistorySnapshot(relativePath: string, content: string): Promi
     await mkdir(historyDir, { recursive: true })
   }
 
-  const timestamp = Date.now()
-  const snapshotPath = join(historyDir, `${timestamp}.md`)
-  await writeFile(snapshotPath, content, 'utf-8')
-
   const files = await readdir(historyDir)
   const snapshots = files
     .filter(f => f.endsWith('.md'))
     .map(f => parseInt(f))
+    .filter(n => !Number.isNaN(n))
     .sort((a, b) => a - b)
+
+  // 内容去重:与最新一份快照相同则跳过,避免重复保存产生冗余快照
+  if (snapshots.length > 0) {
+    const latest = snapshots[snapshots.length - 1]
+    try {
+      const prev = await readFile(join(historyDir, `${latest}.md`), 'utf-8')
+      if (prev === content) return
+    } catch {
+      // 读取失败按内容不同处理,继续写入
+    }
+  }
+
+  const timestamp = Date.now()
+  const snapshotPath = join(historyDir, `${timestamp}.md`)
+  await writeFile(snapshotPath, content, 'utf-8')
+  snapshots.push(timestamp)
 
   while (snapshots.length > MAX_VERSIONS) {
     const oldest = snapshots.shift()!

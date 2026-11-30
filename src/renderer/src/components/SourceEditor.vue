@@ -28,6 +28,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: string]
   scroll: [scrollPercent: number]
   cursor: [line: number, col: number]
+  'live-open': [target: { kind: 'link' | 'image'; href: string; text: string }]
 }>()
 
 const editorRef = ref<HTMLElement | null>(null)
@@ -129,7 +130,23 @@ function focus() {
   view?.focus()
 }
 
-defineExpose({ insertAtCursor, getScrollPercent, setScrollPercent, focusSearch, focus })
+/** 跳转到指定行(大纲面板用),置顶并聚焦 */
+function focusLine(line: number) {
+  if (!view) return
+  let lineObj
+  try {
+    lineObj = view.state.doc.line(line)
+  } catch {
+    return
+  }
+  view.dispatch({
+    selection: { anchor: lineObj.from },
+    effects: EditorView.scrollIntoView(lineObj.from, { y: 'start' })
+  })
+  view.focus()
+}
+
+defineExpose({ insertAtCursor, getScrollPercent, setScrollPercent, focusSearch, focus, focusLine })
 
 const codeFontHighlight = HighlightStyle.define([
   { tag: tags.monospace, fontFamily: 'var(--font-code)' },
@@ -138,8 +155,28 @@ const codeFontHighlight = HighlightStyle.define([
 function liveOpts() {
   return {
     notePath: props.notePath || '',
-    theme: (props.editorTheme === 'dark' ? 'dark' : 'light') as 'light' | 'dark'
+    theme: (props.editorTheme === 'dark' ? 'dark' : 'light') as 'light' | 'dark',
+    onOpenTarget: (target: { kind: 'link' | 'image'; href: string; text: string }) => {
+      emit('live-open', target)
+    }
   }
+}
+
+/** 表格行解析:返回列数;非表格行(或分隔行)返回 null */
+function tableCols(text: string): number | null {
+  if (!text.includes('|')) return null
+  // 分隔行:| --- | :---: |
+  if (/^[\s|:\-]+$/.test(text)) return null
+  let cells = text.trim().split('|')
+  if (cells.length < 2) return null
+  if (cells[0].trim() === '') cells = cells.slice(1)
+  if (cells.length && cells[cells.length - 1].trim() === '') cells = cells.slice(0, -1)
+  return cells.length || null
+}
+
+/** 生成一行 cols 列的空表格行,如 cols=3 → "| | |" */
+function emptyTableRow(cols: number): string {
+  return '|' + ' |'.repeat(cols - 1) + ' |'
 }
 
 function getExtensions(editorTheme: string) {
@@ -151,7 +188,90 @@ function getExtensions(editorTheme: string) {
     customTheme,
     keymap.of([
       { key: 'Tab', run: (v) => {
+        const { state } = v
+        const { head, empty } = state.selection.main
+        if (empty) {
+          const line = state.doc.lineAt(head)
+          const cols = tableCols(line.text)
+          if (cols) {
+            const text = line.text
+            const rel = head - line.from
+            const next = text.indexOf('|', rel)
+            const lastPipe = text.lastIndexOf('|')
+            if (next === -1 || next === lastPipe) {
+              // 光标在最后一格:Tab 在表格末尾新增一行
+              const insert = '\n' + emptyTableRow(cols)
+              v.dispatch({
+                changes: { from: line.to, insert },
+                selection: { anchor: line.to + 2 }
+              })
+            } else {
+              // 跳到下一单元格开头
+              let target = line.from + next + (text[next + 1] === ' ' ? 2 : 1)
+              if (target > line.to) target = line.to
+              v.dispatch({ selection: { anchor: target } })
+            }
+            return true
+          }
+        }
         v.dispatch(v.state.replaceSelection('  '))
+        return true
+      }},
+      { key: 'Enter', run: (v) => {
+        const { state } = v
+        const { head, empty } = state.selection.main
+        if (!empty) return false
+        const line = state.doc.lineAt(head)
+        const text = line.text
+
+        // 表格行:回车新增一行同列数的空行
+        const cols = tableCols(text)
+        if (cols) {
+          const insert = '\n' + emptyTableRow(cols)
+          v.dispatch({
+            changes: { from: line.to, insert },
+            selection: { anchor: line.to + 2 }
+          })
+          return true
+        }
+
+        // 列表续行:无序/有序/checkbox;仅前缀时回车退出列表
+        const m = /^(\s*)(?:([-*+])|(\d+)([.)]))(\s+)(?:\[([ xX])\]\s+)?(.*)$/.exec(text)
+        if (m) {
+          const [, indent, bullet, num, delim, space, check, rest] = m
+          if (!rest.trim()) {
+            v.dispatch({
+              changes: { from: line.from, to: line.to, insert: '' },
+              selection: { anchor: line.from }
+            })
+            return true
+          }
+          let prefix = bullet
+            ? indent + bullet + space
+            : indent + (parseInt(num!, 10) + 1) + delim + space
+          if (check !== undefined) prefix += '[ ] '
+          v.dispatch({
+            changes: { from: line.to, insert: '\n' + prefix },
+            selection: { anchor: line.to + 1 + prefix.length }
+          })
+          return true
+        }
+        return false
+      }},
+      { key: 'Mod-k', run: (v) => {
+        const { from, to } = v.state.selection.main
+        const sel = v.state.sliceDoc(from, to)
+        if (sel) {
+          v.dispatch({
+            changes: [{ from, insert: '[' }, { from: to, insert: ']()' }],
+            selection: { anchor: to + 3 }
+          })
+        } else {
+          v.dispatch({
+            changes: { from, insert: '[]()' },
+            selection: { anchor: from + 1 }
+          })
+        }
         return true
       }},
       { key: 'Mod-b', run: (v) => {
@@ -360,33 +480,70 @@ onBeforeUnmount(() => {
 }
 
 /* 引用块 */
+/* 普通引用块:多行拼成阅读视图同款卡片(accent 左边线 + 浅底 + 圆角) */
 .source-editor.live-mode :deep(.cm-line.cm-quote-line) {
-  border-left: 3px solid var(--border-color-subtle);
   color: var(--text-secondary);
-  padding-left: 12px !important;
+  background: var(--bg-elevated);
+  border-left: 2px solid var(--accent);
+  padding-left: 16px !important;
+  padding-right: 16px;
+}
+.source-editor.live-mode :deep(.cm-line.cm-quote-line.cm-bq-first) {
+  padding-top: 14px;
+  border-top-left-radius: var(--radius-sm);
+  border-top-right-radius: var(--radius-sm);
+}
+.source-editor.live-mode :deep(.cm-line.cm-quote-line.cm-bq-last) {
+  padding-bottom: 14px;
+  border-bottom-left-radius: var(--radius-sm);
+  border-bottom-right-radius: var(--radius-sm);
 }
 
-/* Callout */
+/* Callout:多行拼成阅读视图同款圆角卡片(全边框 + 类型色)。
+   基础只画左右边,首/尾行补上下边 —— 避免相邻行边框叠加成 2px 粗线 */
 .source-editor.live-mode :deep(.cm-line.cm-callout-line) {
-  border-left: 3px solid var(--callout-note-border);
-  padding-left: 12px !important;
+  border: 1px solid var(--callout-note-border);
+  border-top-style: none;
+  border-bottom-style: none;
   background: var(--callout-note-bg-subtle);
+  padding-left: 14px !important;
+  padding-right: 14px;
 }
 .source-editor.live-mode :deep(.cm-line.cm-callout-tip-line) {
-  border-left-color: var(--callout-tip-border);
+  border-color: var(--callout-tip-border);
   background: var(--callout-tip-bg-subtle);
 }
 .source-editor.live-mode :deep(.cm-line.cm-callout-info-line) {
-  border-left-color: var(--callout-info-border);
+  border-color: var(--callout-info-border);
   background: var(--callout-info-bg-subtle);
 }
 .source-editor.live-mode :deep(.cm-line.cm-callout-warning-line) {
-  border-left-color: var(--callout-warning-border);
+  border-color: var(--callout-warning-border);
   background: var(--callout-warning-bg-subtle);
 }
 .source-editor.live-mode :deep(.cm-line.cm-callout-danger-line) {
-  border-left-color: var(--callout-danger-border);
+  border-color: var(--callout-danger-border);
   background: var(--callout-danger-bg-subtle);
+}
+.source-editor.live-mode :deep(.cm-line.cm-callout-line.cm-bq-first) {
+  border-top-style: solid;
+}
+.source-editor.live-mode :deep(.cm-line.cm-callout-line.cm-bq-last) {
+  border-bottom-style: solid;
+}
+.source-editor.live-mode :deep(.cm-line.cm-bq-first) {
+  padding-top: 12px;
+  border-top-left-radius: var(--radius-sm);
+  border-top-right-radius: var(--radius-sm);
+}
+.source-editor.live-mode :deep(.cm-line.cm-bq-last) {
+  padding-bottom: 12px;
+  border-bottom-left-radius: var(--radius-sm);
+  border-bottom-right-radius: var(--radius-sm);
+}
+/* 单行块:首尾同行,恢复四角圆 */
+.source-editor.live-mode :deep(.cm-line.cm-bq-first.cm-bq-last) {
+  border-radius: var(--radius-sm) !important;
 }
 .source-editor.live-mode :deep(.cm-callout-chip) {
   display: inline-flex;
@@ -412,8 +569,8 @@ onBeforeUnmount(() => {
   font-size: 0.92em;
   line-height: 1.6;
 }
-.source-editor.live-mode :deep(.cm-line.cm-codeblock-first) { border-radius: 8px 8px 0 0; margin-top: 4px; }
-.source-editor.live-mode :deep(.cm-line.cm-codeblock-last) { border-radius: 0 0 8px 8px; margin-bottom: 4px; }
+.source-editor.live-mode :deep(.cm-line.cm-codeblock-first) { border-radius: 8px 8px 0 0; padding-top: 4px; }
+.source-editor.live-mode :deep(.cm-line.cm-codeblock-last) { border-radius: 0 0 8px 8px; padding-bottom: 4px; }
 .source-editor.live-mode :deep(.cm-code-lang) {
   color: var(--text-tertiary);
   font-family: var(--font-code);
@@ -488,5 +645,24 @@ onBeforeUnmount(() => {
   color: var(--text-tertiary);
   margin: 0;
   white-space: pre-wrap;
+}
+
+/* 代码块 widget:主体事件穿透(点击显源码),复制按钮单独恢复可用。
+   wrapper 的 margin 移入 widget 的 padding —— DOM margin 不参与 CM 高度
+   测量,会让下方内容的点击位置整体偏移约一行 */
+.source-editor.live-mode :deep(.cm-code-widget) {
+  pointer-events: none;
+  padding: 12px 0;
+}
+.source-editor.live-mode :deep(.cm-code-widget .code-block-wrapper) {
+  margin: 0;
+}
+.source-editor.live-mode :deep(.cm-code-widget .code-block-copy) {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.source-editor.live-mode :deep(.cm-code-widget .code-block-body) {
+  /* 行号数字也不可选中,保持与阅读视图一致的观感 */
+  user-select: none;
 }
 </style>

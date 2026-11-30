@@ -23,6 +23,12 @@ export interface SearchResult {
   matches: { line: number; text: string; column: number; isCode: boolean }[]
 }
 
+export interface TagGroup {
+  tag: string
+  count: number
+  notes: { path: string; name: string }[]
+}
+
 export interface HistoryEntry {
   id: string
   timestamp: number
@@ -81,7 +87,6 @@ export interface AppSettings {
   fontFamily: string
   codeFontFamily: string
   vaultPath: string | null
-  editorLayout: 'horizontal' | 'horizontal-reverse' | 'vertical' | 'vertical-reverse'
   editorMode: 'source' | 'live'
   focusHidePreview: boolean
   favorites: string[]
@@ -93,6 +98,12 @@ export interface AppSettings {
 }
 
 const api = {
+  /** 原生菜单动作（main → renderer），返回取消订阅函数 */
+  onMenuAction: (callback: (action: string) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, action: string) => callback(action)
+    ipcRenderer.on('menu:action', handler)
+    return () => ipcRenderer.removeListener('menu:action', handler)
+  },
   fs: {
     readTree: (): Promise<FileNode[]> => ipcRenderer.invoke('fs:read-tree'),
     readNote: (path: string): Promise<NoteData | null> => ipcRenderer.invoke('fs:read-note', path),
@@ -117,7 +128,8 @@ const api = {
     stat: (path: string): Promise<{ size: number; modifiedAt: number; createdAt: number } | null> => ipcRenderer.invoke('fs:stat', path)
   },
   search: {
-    fulltext: (query: string): Promise<SearchResult[]> => ipcRenderer.invoke('search:fulltext', query)
+    fulltext: (query: string): Promise<SearchResult[]> => ipcRenderer.invoke('search:fulltext', query),
+    tags: (): Promise<TagGroup[]> => ipcRenderer.invoke('search:tags')
   },
   settings: {
     get: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
@@ -176,10 +188,6 @@ const api = {
       ipcRenderer.on('material:download-progress', handler)
       return () => ipcRenderer.removeListener('material:download-progress', handler)
     }
-  },
-  export: {
-    html: (notePath: string): Promise<{ success: boolean; reason?: string }> => ipcRenderer.invoke('export:html', notePath),
-    pdf: (notePath: string): Promise<{ success: boolean; reason?: string }> => ipcRenderer.invoke('export:pdf', notePath)
   },
   backlinks: {
     scan: (notePath: string): Promise<BacklinkItem[]> => ipcRenderer.invoke('backlinks:scan', notePath)

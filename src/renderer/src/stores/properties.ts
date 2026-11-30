@@ -1,8 +1,11 @@
 import { defineStore } from 'pinia'
 import { ref, reactive } from 'vue'
-import { useTabStore } from './tabs'
-import { showToast } from '@/utils/toast'
 
+/**
+ * 当前笔记 frontmatter 字段的状态容器(纯状态,不写盘)。
+ * 写入由 Editor.vue watch fields → 同步 currentFrontmatter → 防抖 saveNote 统一完成,
+ * 保证正文与 frontmatter 走同一条保存路径,避免互相覆盖。
+ */
 export const usePropStore = defineStore('properties', () => {
   const fields = reactive<Record<string, unknown>>({})
   const notePath = ref<string | null>(null)
@@ -24,42 +27,11 @@ export const usePropStore = defineStore('properties', () => {
 
   function set(key: string, value: unknown) {
     fields[key] = value
-    scheduleSave()
   }
 
   function remove(key: string) {
     delete fields[key]
-    scheduleSave()
   }
 
-  function getAll(): Record<string, unknown> {
-    return JSON.parse(JSON.stringify(fields))
-  }
-
-  let saveTimer: ReturnType<typeof setTimeout> | null = null
-  let pendingPath: string | null = null
-
-  function scheduleSave() {
-    if (saveTimer) clearTimeout(saveTimer)
-    pendingPath = notePath.value
-    saveTimer = setTimeout(() => flushSave(pendingPath), 500)
-  }
-
-  async function flushSave(savedPath?: string | null) {
-    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
-    const path = savedPath ?? notePath.value
-    if (!path) return
-    if (path !== notePath.value) return
-    try {
-      const tabStore = useTabStore()
-      const cached = tabStore.noteCache[path]
-      const body = cached?.body || ''
-      await window.api.fs.writeNote(path, body, getAll())
-    } catch (e) {
-      console.error('[propStore] flushSave error:', e)
-      showToast('保存失败', 'error')
-    }
-  }
-
-  return { fields, notePath, load, reset, set, remove, getAll, flushSave }
+  return { fields, notePath, load, reset, set, remove }
 })

@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain, protocol, nativeTheme, session } from 'electron'
+import { app, shell, BrowserWindow, Menu, ipcMain, protocol, nativeTheme, session } from 'electron'
 import { join, resolve, relative, extname } from 'path'
 import { existsSync, readFileSync, writeFileSync, mkdirSync, createReadStream, statSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -10,7 +10,6 @@ import { registerHistoryIPC } from './ipc/history'
 import { registerTemplatesIPC } from './ipc/templates'
 import { registerStatsIPC } from './ipc/stats'
 import { registerMaterialsIPC } from './ipc/materials'
-import { registerExportIPC } from './ipc/export'
 import { registerBacklinksIPC } from './ipc/backlinks'
 import { registerQuoteIPC } from './ipc/quote'
 import { registerDailyIPC } from './ipc/daily'
@@ -21,6 +20,81 @@ import { registerEpubIPC } from './ipc/epub'
 import { getVaultPath, getDataDir } from './ipc/settings'
 
 let mainWindow: BrowserWindow | null = null
+
+/** 原生菜单动作统一转发给渲染进程（App.vue 分发） */
+function sendMenuAction(action: string): void {
+  mainWindow?.webContents.send('menu:action', action)
+}
+
+function setupApplicationMenu(): void {
+  const send = sendMenuAction
+  const template: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: 'Nota',
+      submenu: [
+        { role: 'about', label: '关于 Nota' },
+        { type: 'separator' },
+        { label: '设置…', accelerator: 'CmdOrCtrl+P', click: () => send('settings') },
+        { type: 'separator' },
+        { role: 'hide', label: '隐藏 Nota' },
+        { role: 'hideOthers', label: '隐藏其他' },
+        { role: 'unhide', label: '显示全部' },
+        { type: 'separator' },
+        { role: 'quit', label: '退出 Nota' }
+      ]
+    },
+    {
+      label: '文件',
+      submenu: [
+        { label: '新建笔记', accelerator: 'CmdOrCtrl+N', click: () => send('new-note') },
+        { label: '快速打开', accelerator: 'CmdOrCtrl+O', click: () => send('quick-open') },
+        { label: '每日笔记', accelerator: 'CmdOrCtrl+D', click: () => send('daily') },
+        { type: 'separator' },
+        { label: '保存', accelerator: 'CmdOrCtrl+S', click: () => send('save') }
+      ]
+    },
+    {
+      label: '编辑',
+      submenu: [
+        { role: 'undo', label: '撤销' },
+        { role: 'redo', label: '重做' },
+        { type: 'separator' },
+        { role: 'cut', label: '剪切' },
+        { role: 'copy', label: '复制' },
+        { role: 'paste', label: '粘贴' },
+        { role: 'selectAll', label: '全选' }
+      ]
+    },
+    {
+      label: '视图',
+      submenu: [
+        { label: '切换侧栏', accelerator: 'CmdOrCtrl+\\', click: () => send('toggle-sidebar') },
+        { label: '全局搜索', accelerator: 'CmdOrCtrl+Shift+K', click: () => send('global-search') },
+        { label: '专注模式', accelerator: 'CmdOrCtrl+Shift+F', click: () => send('focus-mode') },
+        ...(app.isPackaged
+          ? []
+          : [
+              { type: 'separator' as const },
+              { role: 'reload' as const, label: '重新加载' },
+              { role: 'toggleDevTools' as const, label: '开发者工具' }
+            ])
+      ]
+    },
+    {
+      label: '窗口',
+      submenu: [
+        { role: 'minimize', label: '最小化' },
+        { role: 'zoom', label: '缩放' },
+        { role: 'close', label: '关闭窗口' }
+      ]
+    },
+    {
+      label: '帮助',
+      submenu: [{ label: '帮助文档', click: () => send('help') }]
+    }
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
 
 function getWindowStatePath(): string {
   return join(getDataDir(), 'window-state.json')
@@ -186,6 +260,14 @@ app.whenReady().then(() => {
 
   electronApp.setAppUserModelId('com.nota.app')
 
+  app.setAboutPanelOptions({
+    applicationName: 'Nota',
+    applicationVersion: app.getVersion(),
+    authors: ['Kobe.Lu'],
+    copyright: 'Nota 笔记应用'
+  })
+  setupApplicationMenu()
+
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
@@ -198,7 +280,6 @@ app.whenReady().then(() => {
   registerTemplatesIPC()
   registerStatsIPC()
   registerMaterialsIPC()
-  registerExportIPC()
   registerBacklinksIPC()
   registerQuoteIPC()
   registerDailyIPC()
