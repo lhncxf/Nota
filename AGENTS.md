@@ -63,7 +63,7 @@ All user data lives inside the vault directory. A minimal `vault-config.json` in
 
 - **Renderer has zero Node access.** Cannot use `Buffer`, `fs`, `path`, etc. All Node operations must go through IPC → main process. Do not import `gray-matter` in renderer (it uses `Buffer`).
 - **Image paths** in preview use `nota-vault://relativePath` protocol. In editor source, images use relative paths like `../../assets/img.png` (depth-dependent). `mdAssetsToRelativePaths()` in Editor.vue converts `assets/` to proper relative paths on save.
-- **Frontmatter**: Parsed with `gray-matter` in main process only. Renderer uses `parseNoteContent()` (Editor.vue) for string-based YAML parsing. `stores/properties.ts` is a pure state container (no disk writes); `PropertiesBar.vue` (row below the editor toolbar) edits fields. A deep watcher in Editor.vue syncs field changes into `currentFrontmatter` and reuses the same 1s-debounced `saveNote()` — body and frontmatter share a single write path (never let properties write to disk independently, or the two save paths race and overwrite each other).
+- **Frontmatter**: Parsed with `gray-matter` in main process only. Renderer uses `parseNoteContent()` (Editor.vue) for string-based YAML parsing. `stores/properties.ts` is a pure state container (no disk writes); the 属性 tab in `NoteInfoPanel.vue` edits fields (the standalone PropertiesBar was removed — panel is the only property UI). A deep watcher in Editor.vue syncs field changes into `currentFrontmatter` and reuses the same 1s-debounced `saveNote()` — body and frontmatter share a single write path (never let properties write to disk independently, or the two save paths race and overwrite each other).
 - **History**: Stored as full snapshots in `<vault>/history/<relative-path>/<timestamp>.md`. Max 10 per note (`MAX_VERSIONS` in `history.ts`). Created on every `fs:write-note`, but skipped when the content is identical to the latest snapshot (content dedupe).
 - **File tree** skips `.`-prefixed entries, `HIDDEN_FILES`, and system dirs (`assets/data/history/templates/trash`, see `src/main/utils/system-dirs.ts`) via `isHiddenFile()` in `filesystem.ts`. Favorites appear in a pinned section above the tree, persisted in settings as `favorites: string[]`.
 - **URL paste**: Pasting a bare http(s) URL triggers `web:fetch-title` (Node fetch with 8s timeout) to retrieve the page title, then inserts `[title](url)`. Falls back to `[url](url)` on failure.
@@ -71,7 +71,7 @@ All user data lives inside the vault directory. A minimal `vault-config.json` in
 
 ## Editor (CodeMirror 6 + Marked)
 
-The editor in `Editor.vue` uses CodeMirror 6 for source editing and Marked for rendered preview in a fixed left-right split (draggable divider). A FAB (top-right) toggles preview visibility and opens the outline panel (`TocPanel.vue` — headings from `stores/toc.ts` with line numbers; clicking jumps via `SourceEditor.focusLine()`). A `PropertiesBar.vue` row below the toolbar edits frontmatter fields. Focus mode auto-hides the preview (controlled by `focusHidePreview` setting).
+The editor in `Editor.vue` uses CodeMirror 6 for source editing and Marked for rendered preview in a fixed left-right split (draggable divider). A FAB (top-right) toggles preview visibility and opens the note info panel (`NoteInfoPanel.vue` — three tabs: 大纲 from `stores/toc.ts` with line numbers (click jumps via `SourceEditor.focusLine()`), 属性 editing frontmatter via `stores/properties.ts` (rules in shared `utils/prop-value.ts`), 反链 from `stores/backlinks.ts` → `backlinks:scan`, click opens the linking note). Property edits share Editor.vue's deep watcher → debounced `saveNote()` single write path. Focus mode auto-hides the preview (controlled by `focusHidePreview` setting).
 
 **Editor modes** (`editorMode` setting, default `live`, toggled in Settings 外观 section):
 
@@ -86,7 +86,7 @@ Shared render pipeline was extracted from Editor.vue into `src/renderer/src/util
 - **In-editor search**: CodeMirror's built-in search panel (Cmd+F) with highlight-all-matches and replace. Global search (`Cmd+Shift+K` → `SearchOverlay.vue`) navigates to the match and opens CodeMirror's search panel with the same query, leveraging CM6's native match highlighting and navigation.
 - **Preview**: Marked renders markdown to HTML. Code blocks use highlight.js with 18 registered languages. Image/video/audio paths resolved to `nota-vault://` protocol URLs via `resolveMediaSrc()`.
 - **Media inline rendering**: Videos (mp4/mov/avi/mkv/webm) and audio (mp3/wav/ogg/flac/aac/m4a) are rendered as inline `<video>`/`<audio>` elements in preview. Both `![alt](url)` and `[text](url)` syntax work — marked renders as `<img>` or `<a>`, then `resolveMediaSrc()` post-processes the HTML to convert matching extensions to `<video>`/`<audio>` tags.
-- **External links**: All http/https links in preview get a favicon icon (via Google favicons service) prepended and are styled with class `external-link`. Clicking opens in a child `BrowserWindow` (IPC `shell:open-in-window`) instead of the system browser.
+- **External links**: All http/https links in preview get a favicon icon (via Google favicons service) prepended and are styled with class `external-link`. Clicking opens an in-app **webview tab** (`Tab.type: 'web'` → `WebTabView.vue`, Electron `<webview>` tag — declared as a native custom element via `isCustomElement` in `electron.vite.config.ts`; webview event payloads ride on the event object, e.g. `event.url`, not callback args). No partition = shared default session so `shell:clear-browser-data` still applies. `src` is bound once at mount (never reactively rebind — page navigations write back to `tab.path` via `updateWebPath`, and reactive src would reload in a loop). All webviews stay mounted (`v-show` switch in App.vue `.web-tab-stack`) to preserve page state. `target=_blank`/`window.open` is intercepted in main (`app.on('web-contents-created')` → `setWindowOpenHandler` → deny + `web:open-in-tab` → renderer `openWebTab`). Focus mode is disabled on web tabs. The legacy standalone `shell:open-in-window` BrowserWindow IPC is kept but no longer called from the renderer.
 - **Image viewer**: Clicking any image in preview opens a full-screen lightbox overlay (in `Editor.vue`). Supports zoom (scroll wheel / +/- / 0 keys), pan (mouse drag when zoomed), and left/right arrow key navigation through all images in the preview.
 - **EPUB preview**: Clicking `.epub` links opens an in-app reader overlay powered by epubjs with table of contents, search, prev/next navigation, and font size adjustment.
 - **PDF preview**: Clicking `.pdf` links renders the PDF inline in a preview overlay using `nota-vault://` protocol.
@@ -152,13 +152,13 @@ Transitions: use `0.15s` for fast micro-interactions, `0.2s` for panel open/clos
 | `App.vue` | Root layout, global shortcuts, modal orchestration |
 | `Sidebar.vue` | Sidebar: brand header (每日笔记 / 倒数日 / 素材库 / 回收站 / 设置 buttons) + 收藏 (favorites) section + 标签 (tags cloud via `search:tags`, click a tag to list its notes) section + 文件树 section with expand/collapse-all and 新建 buttons |
 | `FileTree.vue` | Recursive file tree with context menu, drag-drop |
-| `TabBar.vue` | Tab strip with context menu |
+| `TabBar.vue` | Tab strip with context menu (web tabs show a globe icon; 「刷新」 reloads the webview via `web-tab-reload` event) |
+| `WebTabView.vue` | In-app browser tab: Electron `<webview>` host with back/forward/reload toolbar, URL pill, loading progress bar and error/retry state. Listens for `web-tab-reload` CustomEvent (detail = tab id) |
 | `Editor.vue` | Main editor with split preview, EPUB/PDF/media viewers, image lightbox, math formulas (KaTeX), Mermaid diagrams, callout blocks, external link handler. Note: version history UI lives in SettingsModal (版本历史 section), not in the editor |
 | `SourceEditor.vue` | CodeMirror 6 wrapper (GFM parse extensions) with typewriter mode support in focus mode; composes `livePreviewExtensions` when `live` prop is on; rebuilds view on theme/live/notePath change; custom keymap for table cell navigation, list continuation, Cmd+K link |
 | `EditorToolbar.vue` | Formatting button row (bold, italic, heading, quote, list, …) |
-| `PropertiesBar.vue` | Frontmatter property chips below the toolbar (add/edit/remove via propStore) |
-| `TocPanel.vue` | Floating outline panel (headings + line jump), toggled from the FAB |
-| `WelcomeView.vue` | Dashboard: greeting header, 倒数日横条 (pinned + nearest countdown tiles via `stores/countdown.ts`), quick-action cards (新建笔记 / 每日笔记 / 快速打开), 最近编辑 list, 笔记库概览 stats panel |
+| `NoteInfoPanel.vue` | Floating note-info panel (FAB, replaces the old TocPanel): tabs for outline / frontmatter properties / backlinks |
+| `WelcomeView.vue` | 工作台仪表盘:顶部动作行 (今日笔记 ⌘D / 快速打开 ⌘O / 新建笔记 ⌘N, 小尺寸), 两列等高工作区 (左: 快速记录单行 → 倒数日横条 → 最近编辑紧凑列表 (最多 6 条) + 收藏 chips → 随机回顾; 右: 今日待办 (勾选/取消 + append-only 追加) / 笔记库 (字数 + 连续记录·近7天·24 天热力格))。高度差由 flex 弹性卡吸收: 左最近编辑, 右今日待办 |
 | `SearchOverlay.vue` | Global full-text search overlay |
 | `QuickOpen.vue` | Fuzzy file finder overlay |
 | `SettingsModal.vue` | Two pages — 偏好设置 (sidenav anchor sections: 外观 / 存储位置 / 素材服务 / 应用内浏览器 / 每日笔记 / 版本历史 / 附件管理) and 帮助文档 (guides.ts content). 外观 hosts the editor-mode toggle (实时预览 / 源码模式) |
@@ -172,7 +172,7 @@ Transitions: use `0.15s` for fast micro-interactions, `0.2s` for panel open/clos
 | `PromptDialog.vue` | Custom text input dialog |
 | `ToastOverlay.vue` | Toast notifications |
 
-Stores: `files` (tree), `tabs` (open tabs + noteCache), `settings`, `search`, `lock`, `backlinks` (IPC exists, no UI consumer), `properties` (frontmatter fields, pure state), `toc` (headings for TocPanel), `countdown` (倒数日 events + sorted/strip views, 30s clock for stale day labels).
+Stores: `files` (tree), `tabs` (open tabs + noteCache, `openWebTab`/`updateWebPath` for web tabs), `settings`, `search`, `lock`, `backlinks` (consumed by NoteInfoPanel 反链 tab; rescan on panel open / note switch), `properties` (frontmatter fields, pure state), `toc` (headings for NoteInfoPanel), `countdown` (倒数日 events + sorted/strip views, 30s clock for stale day labels).
 
 ## IPC Handlers
 
@@ -187,11 +187,9 @@ Stores: `files` (tree), `tabs` (open tabs + noteCache), `settings`, `search`, `l
 | `templates:*` | `templates.ts` | List, read, create, delete |
 | `stats:*` | `stats.ts` | Vault statistics |
 | `backlinks:*` | `backlinks.ts` | Scan backlinks for a note |
-| `shell:*` | `index.ts` | Open in Finder, open in app-internal BrowserWindow, open external |
-| `quote:*` | `quote.ts` | Poem (jinrishici) + quote (hitokoto), 6s timeout, two standalone cards on the welcome page |
-| `onthisday:events` | `onthisday.ts` | Today-in-history via 60s API, 8s timeout, per-day in-memory cache; three-item window in the welcome card |
-| `session:*` | `session.ts` | Save/load/clear tab session for restore on restart |
-| `daily:*` | `daily.ts` | Open/list daily notes (`<vault>/.daily/`) |
+| `shell:*` | `index.ts` | Open in Finder, open external; `open-in-window` (legacy, unused by renderer); `clear-browser-data` clears default session storage (shared by webview tabs) |
+| `session:*` | `session.ts` | Save/load/clear tab session for restore on restart (tabs carry `type: 'note' \| 'web'`) |
+| `daily:*` | `daily.ts` | Open/list daily notes (`<vault>/.daily/`); `daily:capture` 追加「- HH:MM 内容」到「## 快速记录」，`daily:append-todo` 追加「- [ ] 内容」到「## 今日事项」（均 append-only，笔记/小节不存在自动创建，`ensureDailyNote` + `appendToSection`）；`daily:toggle-todo` 按文本翻转 checkbox（只改标记不增删行）。欢迎页追加/勾选后经 `tab-refresh` 同步已打开的编辑器 |
 | `countdown:*` | `countdown.ts` | 倒数日 list/save/delete，存储于 `<vault>/data/countdown.json`，save/delete 返回全量列表 |
 | `web:*` | `web.ts` | Fetch page title for URL paste |
 | `epub:*` | `epub.ts` | EPUB metadata/toc extraction for the in-app reader |

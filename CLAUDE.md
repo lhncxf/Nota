@@ -32,7 +32,7 @@ See `AGENTS.md` for: vault directory structure, component inventory, IPC handler
 
 **Image paths**: Preview uses `nota-vault://relativePath` protocol. Editor source uses relative paths (`../../assets/img.png`). `mdAssetsToRelativePaths()` in Editor.vue converts `assets/` to proper relative paths on save.
 
-**Frontmatter**: Parsed with `gray-matter` in main process only. Renderer uses manual `parseNoteContent()` for YAML. Editing via `PropertiesBar.vue` + `stores/properties.ts` (pure state); Editor.vue's deep watcher syncs changes into `currentFrontmatter` and saves through the same debounced `saveNote()` — body and frontmatter must share one write path.
+**Frontmatter**: Parsed with `gray-matter` in main process only. Renderer uses manual `parseNoteContent()` for YAML. Editing via the 属性 tab in `NoteInfoPanel.vue` + `stores/properties.ts` (pure state); Editor.vue's deep watcher syncs changes into `currentFrontmatter` and saves through the same debounced `saveNote()` — body and frontmatter must share one write path.
 
 **All UI strings must be Chinese.** No English text visible to user. Do NOT use `window.confirm()` / `window.alert()` / `window.prompt()`. Use custom dialog components (`ConfirmDialog`, `PromptDialog`, `ToastOverlay`).
 
