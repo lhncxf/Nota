@@ -1,7 +1,7 @@
 <template>
   <div class="app-layout" :class="{ 'sidebar-collapsed': sidebarCollapsed, 'focus-mode': focusMode }">
     <div class="app-body">
-      <Sidebar :collapsed="sidebarCollapsed || focusMode" @new-note="createNewNote" @new-note-in="createNewNoteIn" />
+      <Sidebar :collapsed="sidebarCollapsed || focusMode" @new-note="createNewNote" @new-note-in="createNewNoteIn" @collapse="sidebarCollapsed = true" />
       <main class="main-area">
         <div class="editor-area">
           <TabBar v-show="!focusMode" :sidebar-collapsed="sidebarCollapsed" @toggle-sidebar="sidebarCollapsed = !sidebarCollapsed" />

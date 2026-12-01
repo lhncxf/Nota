@@ -1,6 +1,8 @@
 <template>
   <aside v-show="!collapsed" class="sidebar" @click="fileActionsOpen = false">
     <div class="sidebar-atmosphere"></div>
+    <!-- 交通灯独立行：纯窗口拖拽区，不放内容（内容从下一行起占满宽度） -->
+    <div class="sidebar-titlebar"></div>
     <div class="sidebar-header" :class="{ 'no-drag': sidebarHeaderNoDrag }" @mousedown="handleHeaderMouseDown">
       <div class="sidebar-header-left">
         <span class="sidebar-brand-mark"><Icon icon="lucide:book-open-check" width="15" height="15" /></span>
@@ -21,6 +23,9 @@
         </button>
         <button class="sidebar-header-btn" @click.stop="openSettings" title="设置 (⌘P)">
           <Icon icon="lucide:settings" width="15" height="15" />
+        </button>
+        <button class="sidebar-header-btn" @click.stop="emit('collapse')" title="收起侧栏 (⌘\)">
+          <Icon icon="lucide:panel-left-close" width="15" height="15" />
         </button>
       </div>
     </div>
@@ -85,20 +90,21 @@
         </div>
       </div>
 
-      <!-- 文件树区域 -->
-      <div class="filetree-section" :class="{ 'section-expanded': filetreeExpanded }">
-        <div class="section-header" @click="filetreeExpanded = !filetreeExpanded">
+      <!-- 文件树区域：常驻不折叠；根行承载标题，hover 浮现操作（空库时常驻显示） -->
+      <div class="filetree-section">
+        <div class="filetree-root" :class="{ 'always-show': treeEmpty }">
           <Icon icon="lucide:folder-tree" width="13" height="13" class="section-header-icon" />
-          <span class="section-title">文件</span>
-          <div class="section-actions">
-            <button class="section-action-btn" :class="{ muted: !filetreeExpanded }" @click.stop="createNewNote" title="新建笔记 (⌘N)">
+          <span class="section-title">文件库</span>
+          <span v-if="treeEmpty" class="filetree-root-hint">还没有笔记，点右侧 + 开始</span>
+          <div class="filetree-root-actions">
+            <button class="section-action-btn" @click.stop="createNewNote" title="新建笔记 (⌘N)">
               <Icon icon="lucide:file-plus" width="14" height="14" />
             </button>
-            <button class="section-action-btn" :class="{ muted: !filetreeExpanded }" @click.stop="createNewFolder" title="新建笔记本">
+            <button class="section-action-btn" @click.stop="createNewFolder" title="新建文件夹">
               <Icon icon="lucide:book-plus" width="14" height="14" />
             </button>
             <div class="file-actions-wrap">
-              <button class="section-action-btn" :class="{ active: fileActionsOpen }" aria-label="更多文件操作" title="更多文件操作" @click.stop="fileActionsOpen = !fileActionsOpen">
+              <button class="section-action-btn" :class="{ active: fileActionsOpen }" aria-label="更多文件操作" title="展开 / 收起全部" @click.stop="fileActionsOpen = !fileActionsOpen">
                 <Icon icon="lucide:more-horizontal" width="15" height="15" />
               </button>
               <div v-if="fileActionsOpen" class="file-actions-menu" @click.stop>
@@ -107,9 +113,8 @@
               </div>
             </div>
           </div>
-          <Icon :icon="filetreeExpanded ? 'lucide:chevron-down' : 'lucide:chevron-right'" width="13" height="13" class="section-chevron" />
         </div>
-        <div v-show="filetreeExpanded" class="section-body" :class="{ 'drag-over-root': isDragOverRoot }" @dragover="handleRootDragOver" @dragenter="handleRootDragEnter" @dragleave="handleRootDragLeave" @drop="handleRootDrop">
+        <div class="section-body" :class="{ 'drag-over-root': isDragOverRoot }" @dragover="handleRootDragOver" @dragenter="handleRootDragEnter" @dragleave="handleRootDragLeave" @drop="handleRootDrop">
           <FileTree :nodes="fileStore.filteredTree" :depth="0" @select="handleSelect" @new-note-in="(path: string) => emit('newNoteIn', path)" />
         </div>
       </div>
@@ -133,6 +138,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'new-note': []
   'new-note-in': [folderPath: string]
+  collapse: []
 }>()
 
 const fileStore = useFileStore()
@@ -141,7 +147,8 @@ const settingsStore = useSettingsStore()
 
 const isDragOverRoot = ref(false)
 const favoritesExpanded = ref(false)
-const filetreeExpanded = ref(true)
+/** 空库时根行操作按钮常驻显示（否则 hover 才出现，空态不可发现） */
+const treeEmpty = computed(() => fileStore.filteredTree.length === 0)
 const fileActionsOpen = ref(false)
 const sidebarHeaderNoDrag = ref(false)
 
@@ -266,15 +273,8 @@ function handleSelect(path: string, name: string) {
   tabStore.openTab(path, name)
 }
 
-watch(() => tabStore.activeTab?.path, (path) => {
-  if (path) {
-    filetreeExpanded.value = true
-  }
-})
-
 watch(() => fileStore.highlightPath, async (path) => {
   if (!path) return
-  if (!filetreeExpanded.value) filetreeExpanded.value = true
   await nextTick()
   await nextTick()
   const escaped = path.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
@@ -580,6 +580,30 @@ watch(() => fileStore.highlightPath, async (path) => {
   overflow-y: auto;
   overflow-x: hidden;
 }
+
+/* === 文件区根行（常驻不折叠；操作 hover 浮现） === */
+.filetree-section { flex: 1; }
+.filetree-root {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 10px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  user-select: none;
+}
+.filetree-root-hint { color: var(--text-tertiary); font-size: 10px; }
+.filetree-root-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  opacity: 0;
+  transition: opacity .15s;
+}
+.filetree-root:hover .filetree-root-actions,
+.filetree-root:focus-within .filetree-root-actions,
+.filetree-root.always-show .filetree-root-actions { opacity: 1; }
 
 /* === 标签区域 === */
 .active-tags-row {
@@ -1166,7 +1190,8 @@ watch(() => fileStore.highlightPath, async (path) => {
 
 .sidebar { background:var(--bg-sidebar); border:1px solid var(--border-color-subtle); border-radius:var(--radius-lg); }
 .sidebar-atmosphere { display:none; }
-.sidebar-header { height:48px; padding:0 7px 0 70px; border-bottom:1px solid var(--border-color-subtle); -webkit-app-region:drag; }
+.sidebar-titlebar { height:var(--titlebar-height); flex:none; -webkit-app-region:drag; }
+.sidebar-header { height:48px; padding:0 7px 0 10px; border-bottom:1px solid var(--border-color-subtle); -webkit-app-region:drag; }
 .sidebar-header::after { display:none; }
 .sidebar-header-left { display:flex;align-items:center;gap:7px;min-width:0;flex:1; }
 .sidebar-brand-mark { width:25px;height:25px;display:grid;place-items:center;flex:none;border-radius:8px;background:var(--accent-light);color:var(--accent); }

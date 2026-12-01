@@ -23,7 +23,7 @@ Three-process Electron app:
 
 IPC naming: `domain:action` (e.g. `fs:write-note`, `history:clear`). All use `ipcMain.handle`/`ipcRenderer.invoke`.
 
-Window: frameless (`frame: false` + `titleBarStyle: 'hiddenInset'`, traffic lights at 16,16). App-wide drag regions use `-webkit-app-region: drag`; interactive elements must be `no-drag`. A Chinese native application menu is set via `setupApplicationMenu()` in `src/main/index.ts`; menu clicks forward to the renderer through the `menu:action` channel (`onMenuAction` in preload → `handleMenuAction()` in App.vue).
+Window: frameless (`frame: false` + `titleBarStyle: 'hiddenInset'`, traffic lights at 16,25 inside the sidebar's dedicated drag strip `.sidebar-titlebar` — 38px tall, no content, lights vertically centered; the sidebar header below it spans the full sidebar width). App-wide drag regions use `-webkit-app-region: drag`; interactive elements must be `no-drag`. A Chinese native application menu is set via `setupApplicationMenu()` in `src/main/index.ts`; menu clicks forward to the renderer through the `menu:action` channel (`onMenuAction` in preload → `handleMenuAction()` in App.vue).
 
 ## Data Storage
 
@@ -152,7 +152,7 @@ Transitions: use `0.15s` for fast micro-interactions, `0.2s` for panel open/clos
 | `App.vue` | Root layout, global shortcuts, modal orchestration |
 | `Sidebar.vue` | Sidebar: brand header (每日笔记 / 倒数日 / 素材库 / 回收站 / 设置 buttons) + 收藏 (favorites) section + 标签 (tags cloud via `search:tags`, click a tag to list its notes) section + 文件树 section with expand/collapse-all and 新建 buttons |
 | `FileTree.vue` | Recursive file tree with context menu, drag-drop |
-| `TabBar.vue` | Tab strip with context menu (web tabs show a globe icon; 「刷新」 reloads the webview via `web-tab-reload` event) |
+| `TabBar.vue` | Tab strip with context menu (web tabs show a globe icon; 「刷新」 reloads the webview via `web-tab-reload` event). The expand-sidebar button appears only when the sidebar is collapsed (tucked after the traffic lights); the collapse button lives in the sidebar header row |
 | `WebTabView.vue` | In-app browser tab: Electron `<webview>` host with back/forward/reload toolbar, URL pill, loading progress bar and error/retry state. Listens for `web-tab-reload` CustomEvent (detail = tab id) |
 | `Editor.vue` | Main editor with split preview, EPUB/PDF/media viewers, image lightbox, math formulas (KaTeX), Mermaid diagrams, callout blocks, external link handler. Note: version history UI lives in SettingsModal (版本历史 section), not in the editor |
 | `SourceEditor.vue` | CodeMirror 6 wrapper (GFM parse extensions) with typewriter mode support in focus mode; composes `livePreviewExtensions` when `live` prop is on; rebuilds view on theme/live/notePath change; custom keymap for table cell navigation, list continuation, Cmd+K link |

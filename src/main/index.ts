@@ -138,7 +138,8 @@ function createWindow(): void {
     backgroundColor: '#f5f7fa',
     icon: join(__dirname, '../../resources/icon.png'),
     titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 16, y: 16 },
+    // 交通灯居于侧栏顶部的独立拖拽行内：行条带为窗口 y 12~50（布局顶距 12 + 38 行高），灯组高 12，居中 y=25
+    trafficLightPosition: { x: 16, y: 25 },
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true,

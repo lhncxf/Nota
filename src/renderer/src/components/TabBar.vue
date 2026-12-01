@@ -1,8 +1,9 @@
 <template>
   <div class="tab-bar" :class="{ 'sidebar-collapsed': sidebarCollapsed }">
     <div ref="scrollRef" class="tabs-scroll">
-      <button class="tab-expand-btn" @click="$emit('toggle-sidebar')" :title="sidebarCollapsed ? '展开侧边栏 (⌘\\)' : '收起侧边栏 (⌘\\)'" :aria-label="sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'">
-        <Icon :icon="sidebarCollapsed ? 'lucide:panel-left-open' : 'lucide:panel-left-close'" width="15" height="15" />
+      <!-- 仅收起态显示：展开按钮紧贴交通灯右侧；展开态的收起按钮在侧栏头部行 -->
+      <button v-if="sidebarCollapsed" class="tab-expand-btn" @click="$emit('toggle-sidebar')" title="展开侧边栏 (⌘\)" aria-label="展开侧边栏">
+        <Icon icon="lucide:panel-left-open" width="15" height="15" />
       </button>
       <div
         v-for="(tab, i) in tabStore.tabs"
