@@ -11,8 +11,6 @@ import { registerTemplatesIPC } from './ipc/templates'
 import { registerStatsIPC } from './ipc/stats'
 import { registerMaterialsIPC } from './ipc/materials'
 import { registerBacklinksIPC } from './ipc/backlinks'
-import { registerQuoteIPC } from './ipc/quote'
-import { registerOnThisDayIPC } from './ipc/onthisday'
 import { registerCountdownIPC } from './ipc/countdown'
 import { registerDailyIPC } from './ipc/daily'
 import { registerWebIPC } from './ipc/web'
@@ -283,8 +281,6 @@ app.whenReady().then(() => {
   registerStatsIPC()
   registerMaterialsIPC()
   registerBacklinksIPC()
-  registerQuoteIPC()
-  registerOnThisDayIPC()
   registerCountdownIPC()
   registerDailyIPC()
 	registerWebIPC()
