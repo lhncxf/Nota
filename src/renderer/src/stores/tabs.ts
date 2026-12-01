@@ -39,6 +39,31 @@ export const useTabStore = defineStore('tabs', () => {
     return tab
   }
 
+  /** 打开网页标签（按 URL 去重），path 随页面导航由 WebTabView 更新 */
+  function openWebTab(url: string, name?: string) {
+    const existing = tabs.value.find((t) => t.type === 'web' && t.path === url)
+    if (existing) {
+      activeTabId.value = existing.id
+      return existing
+    }
+    const tab: Tab = {
+      id: generateId(),
+      path: url,
+      name: name || url,
+      isDirty: false,
+      type: 'web'
+    }
+    tabs.value.push(tab)
+    activeTabId.value = tab.id
+    return tab
+  }
+
+  /** web 标签页面内导航后回写 URL，保证会话恢复到最后浏览的页面 */
+  function updateWebPath(tabId: string, url: string) {
+    const tab = tabs.value.find((t) => t.id === tabId)
+    if (tab && tab.type === 'web' && tab.path !== url) tab.path = url
+  }
+
   function closeTab(tabId: string, force = false): boolean {
     const idx = tabs.value.findIndex((t) => t.id === tabId)
     if (idx === -1) return true
@@ -158,6 +183,8 @@ export const useTabStore = defineStore('tabs', () => {
     noteCache,
     scrollPositions,
     openTab,
+    openWebTab,
+    updateWebPath,
     closeTab,
     markDirty,
     markClean,

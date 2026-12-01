@@ -47,8 +47,8 @@
         </div>
       </div>
 
-      <!-- 标签区域 -->
-      <div v-if="tags.length > 0" class="favorites-section" :class="{ 'section-expanded': tagsExpanded }">
+      <!-- 标签区域（无标签时保留入口 + 引导文案，不再整块隐藏） -->
+      <div class="favorites-section" :class="{ 'section-expanded': tagsExpanded }">
         <div class="section-header" @click="toggleTagsSection">
           <Icon icon="lucide:tags" width="13" height="13" class="section-header-icon" />
           <span class="section-title">标签</span>
@@ -56,29 +56,32 @@
           <Icon :icon="tagsExpanded ? 'lucide:chevron-down' : 'lucide:chevron-right'" width="13" height="13" class="section-chevron" />
         </div>
         <div v-show="tagsExpanded" class="section-body">
-          <div class="tags-cloud">
-            <button
-              v-for="g in tags"
-              :key="g.tag"
-              class="tag-chip"
-              :class="{ active: selectedTag === g.tag }"
-              @click="selectTag(g.tag)"
-            >
-              {{ g.tag }}<span class="tag-chip-count">{{ g.count }}</span>
-            </button>
-          </div>
-          <div v-if="selectedTag" class="tag-notes">
-            <div
-              v-for="note in selectedTagNotes"
-              :key="note.path"
-              class="favorites-item"
-              :class="{ active: tabStore.activeTab?.path === note.path }"
-              @click="tabStore.openTab(note.path)"
-            >
-              <Icon icon="lucide:file-type" width="14" height="14" class="favorites-item-icon" />
-              <span class="favorites-item-name">{{ note.name }}</span>
+          <template v-if="tags.length > 0">
+            <div class="tags-cloud">
+              <button
+                v-for="g in tags"
+                :key="g.tag"
+                class="tag-chip"
+                :class="{ active: selectedTag === g.tag }"
+                @click="selectTag(g.tag)"
+              >
+                {{ g.tag }}<span class="tag-chip-count">{{ g.count }}</span>
+              </button>
             </div>
-          </div>
+            <div v-if="selectedTag" class="tag-notes">
+              <div
+                v-for="note in selectedTagNotes"
+                :key="note.path"
+                class="favorites-item"
+                :class="{ active: tabStore.activeTab?.path === note.path }"
+                @click="tabStore.openTab(note.path)"
+              >
+                <Icon icon="lucide:file-type" width="14" height="14" class="favorites-item-icon" />
+                <span class="favorites-item-name">{{ note.name }}</span>
+              </div>
+            </div>
+          </template>
+          <div v-else class="tags-empty">在笔记属性里添加「标签」字段，全库标签会自动收集到这里。</div>
         </div>
       </div>
 
@@ -779,6 +782,13 @@ watch(() => fileStore.highlightPath, async (path) => {
   flex-wrap: wrap;
   gap: 6px;
   padding: 8px 12px 2px;
+}
+
+.tags-empty {
+  padding: 10px 14px 4px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1.7;
 }
 
 .tag-chip {

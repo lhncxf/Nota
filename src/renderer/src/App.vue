@@ -7,7 +7,13 @@
           <TabBar v-show="!focusMode" :sidebar-collapsed="sidebarCollapsed" @toggle-sidebar="sidebarCollapsed = !sidebarCollapsed" />
           <template v-if="tabStore.activeTab">
             <div class="editor-area-content">
-              <Editor :focusMode="focusMode" />
+              <Editor v-if="tabStore.activeTab.type !== 'web'" :focusMode="focusMode" />
+              <!-- 所有 webview 常驻挂载、v-show 切换：切标签不丢页面状态 -->
+              <div v-else class="web-tab-stack">
+                <div v-for="tab in webTabs" :key="tab.id" v-show="tab.id === tabStore.activeTabId" class="web-tab-pane">
+                  <WebTabView :tab="tab" />
+                </div>
+              </div>
             </div>
           </template>
           <WelcomeView
@@ -49,7 +55,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useFileStore } from '@/stores/files'
 import { useTabStore } from '@/stores/tabs'
@@ -61,6 +67,7 @@ import { confirm as confirmDialog } from '@/utils/dialog'
 import Sidebar from '@/components/Sidebar.vue'
 import TabBar from '@/components/TabBar.vue'
 import Editor from '@/components/Editor.vue'
+import WebTabView from '@/components/WebTabView.vue'
 import SearchOverlay from '@/components/SearchOverlay.vue'
 import QuickOpen from '@/components/QuickOpen.vue'
 import SettingsModal from '@/components/SettingsModal.vue'
@@ -103,6 +110,9 @@ const pwModal = ref<{
   onConfirm: () => {},
   onCancel: () => {}
 })
+
+/** 当前打开的网页标签（各自 webview 常驻） */
+const webTabs = computed(() => tabStore.tabs.filter(t => t.type === 'web'))
 
 function openPasswordModal(mode: 'set' | 'verify'): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -176,6 +186,10 @@ function handleKeydown(e: KeyboardEvent) {
 function toggleFocusMode() {
   if (!focusMode.value && !tabStore.activeTab) {
     showToast('请先打开一篇笔记', 'info')
+    return
+  }
+  if (!focusMode.value && tabStore.activeTab.type === 'web') {
+    showToast('网页标签不支持专注模式', 'info')
     return
   }
   focusMode.value = !focusMode.value
@@ -283,12 +297,14 @@ onMounted(async () => {
   document.addEventListener('open-trash', handleOpenTrash)
   window.addEventListener('focus', handleWindowFocus)
   disposeMenuAction = window.api.onMenuAction(handleMenuAction)
+  disposeWebOpenInTab = window.api.web.onOpenInTab(url => tabStore.openWebTab(url))
   await Promise.all([settingsStore.load(), lockStore.load()])
   await fileStore.loadTree()
   await restoreSession()
 })
 
 let disposeMenuAction: (() => void) | null = null
+let disposeWebOpenInTab: (() => void) | null = null
 
 function handleMenuAction(action: string) {
   switch (action) {
@@ -336,7 +352,7 @@ async function restoreSession() {
         path: tab.path,
         name: tab.name,
         isDirty: false,
-        type: 'note'
+        type: tab.type === 'web' ? 'web' : 'note'
       })
     }
   }
@@ -351,7 +367,7 @@ function saveSession() {
   if (saveSessionTimer) clearTimeout(saveSessionTimer)
   saveSessionTimer = setTimeout(() => {
     const data = {
-      tabs: tabStore.tabs.map(t => ({ id: t.id, path: t.path, name: t.name })),
+      tabs: tabStore.tabs.map(t => ({ id: t.id, path: t.path, name: t.name, type: t.type })),
       activeTabId: tabStore.activeTabId
     }
     window.api.session.save(data)
@@ -365,7 +381,7 @@ watch(() => [tabStore.tabs.length, tabStore.activeTabId, tabStore.tabs.map(t => 
 async function handleWindowFocus() {
   await fileStore.loadTree()
   const tab = tabStore.activeTab
-  if (tab && !tab.isDirty) {
+  if (tab && tab.type !== 'web' && !tab.isDirty) {
     const data = await window.api.fs.readNote(tab.path)
     if (data) {
       tabStore.noteCache[tab.path] = { ...data, body: '' }
@@ -385,6 +401,7 @@ onUnmounted(() => {
   document.removeEventListener('open-trash', handleOpenTrash)
   window.removeEventListener('focus', handleWindowFocus)
   disposeMenuAction?.()
+  disposeWebOpenInTab?.()
 })
 </script>
 
@@ -431,6 +448,21 @@ onUnmounted(() => {
   flex-direction: column;
   min-height: 0;
   background: var(--bg-editor);
+  position: relative;
+}
+
+/* 应用内浏览器标签页：常驻 webview 的堆叠容器 */
+.web-tab-stack {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.web-tab-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
 }
 
 /* 空状态 */

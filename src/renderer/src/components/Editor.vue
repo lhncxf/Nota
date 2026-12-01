@@ -13,7 +13,6 @@
           <div class="editor-main-body" :class="editorMainBodyClass">
             <div class="editor-content" :style="editorContentStyle">
               <EditorToolbar :editor-ref="sourceEditorRef" />
-              <PropertiesBar />
               <SourceEditor ref="sourceEditorRef" v-model="sourceText" :editor-theme="settingsStore.activeEditorTheme()" :typewriterMode="!!focusMode" :live="settingsStore.editorMode === 'live'" :note-path="tabStore.activeTab?.path || ''" @scroll="onEditorScroll" @cursor="onCursorChange" @live-open="handleLiveOpen" />
             </div>
             <div v-if="showPreview" class="editor-divider" :class="dividerClass" :style="{ order: 1 }" @mousedown="startDrag"></div>
@@ -33,15 +32,15 @@
         <!-- 预览切换按钮 -->
         <div class="fab-container">
           <div class="fab-items">
-            <button class="fab-btn" :class="{ active: tocOpen }" @click="tocOpen = !tocOpen" title="大纲">
-              <Icon icon="lucide:list-tree" width="17" height="17" />
+            <button class="fab-btn" :class="{ active: tocOpen }" @click="tocOpen = !tocOpen" title="笔记信息（大纲 / 属性 / 反链）">
+              <Icon icon="lucide:panel-right" width="17" height="17" />
             </button>
             <button class="fab-btn" :class="{ active: showPreview }" @click="showPreview = !showPreview" :title="showPreview ? '隐藏预览' : '显示预览'">
               <Icon :icon="showPreview ? 'lucide:eye' : 'lucide:eye-off'" width="17" height="17" />
             </button>
           </div>
         </div>
-        <TocPanel v-if="tocOpen" @jump="jumpToLine" @close="tocOpen = false" />
+        <NoteInfoPanel v-if="tocOpen" @jump="jumpToLine" @close="tocOpen = false" />
       </div>
     </template>
     <div v-if="epubPreviewOpen" class="epub-overlay">
@@ -165,8 +164,7 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, toRaw } fro
 import { Icon } from '@iconify/vue'
 import SourceEditor from '@/components/SourceEditor.vue'
 import EditorToolbar from '@/components/EditorToolbar.vue'
-import PropertiesBar from '@/components/PropertiesBar.vue'
-import TocPanel from '@/components/TocPanel.vue'
+import NoteInfoPanel from '@/components/NoteInfoPanel.vue'
 import { useTabStore } from '@/stores/tabs'
 import { usePropStore } from '@/stores/properties'
 import { useTocStore } from '@/stores/toc'
@@ -569,7 +567,8 @@ async function openVaultLink(rawHref: string) {
   try { href = decodeURIComponent(href) } catch {}
 
   if (href.startsWith('http://') || href.startsWith('https://')) {
-    window.api.shell.openInWindow(href)
+    // 外部网页在应用内标签页打开（与笔记标签并列，target=_blank 由主进程统一转发）
+    tabStore.openWebTab(href)
     return
   }
 

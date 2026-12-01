@@ -21,6 +21,7 @@
         @dragleave="handleDragLeave()"
         @drop="handleDrop(i)"
       >
+        <Icon v-if="tab.type === 'web'" icon="lucide:globe" width="11" height="11" class="tab-web-icon" />
         <span class="tab-name">{{ tab.name }}</span>
         <span v-if="tab.isDirty" class="tab-dirty">●</span>
         <button class="tab-close" @click.stop="handleClose(tab)">
@@ -118,7 +119,7 @@ watch(() => tabStore.activeTabId, (id) => {
     }
   })
   const tab = tabStore.tabs.find(t => t.id === id)
-  if (tab) {
+  if (tab && tab.type !== 'web') {
     fileStore.expandToPath(tab.path)
     fileStore.highlightPath = tab.path
   }
@@ -155,6 +156,13 @@ async function handleClose(tab: { id: string; isDirty: boolean }) {
 
 async function handleRefresh() {
   ctx.value.visible = false
+  const tab = tabStore.tabs.find((t) => t.id === ctx.value.tabId)
+  if (tab?.type === 'web') {
+    // 网页标签：直接重载对应 webview
+    document.dispatchEvent(new CustomEvent('web-tab-reload', { detail: tab.id }))
+    showToast('已刷新', 'success')
+    return
+  }
   await fileStore.loadTree()
   document.dispatchEvent(new CustomEvent('tab-refresh'))
   showToast('已刷新', 'success')
@@ -304,6 +312,15 @@ async function handleCloseAll() {
   max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.tab-web-icon {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+.tab.active .tab-web-icon {
+  color: var(--accent);
 }
 
 .tab-dirty {

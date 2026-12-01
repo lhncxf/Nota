@@ -177,7 +177,7 @@
             <div class="setting-label-row">
               <label class="setting-label">浏览器数据</label>
             </div>
-            <p class="setting-desc">清除应用内浏览器窗口（通过"浏览器打开"按钮）的 cookies、localStorage 和缓存数据。</p>
+            <p class="setting-desc">外部网页会在应用内以标签页打开（与笔记标签并列）。此处可清除该浏览器的 cookies、localStorage 和缓存数据。</p>
             <div class="storage-actions">
               <button class="text-btn text-btn-danger" @click="handleClearBrowserData">清除浏览器数据</button>
             </div>

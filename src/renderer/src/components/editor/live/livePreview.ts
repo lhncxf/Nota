@@ -43,6 +43,14 @@ export function livePreviewExtensions(opts: LiveOpts): Extension {
   const inlinePlugin = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet
+      /** 最近一次鼠标位置:按下 ⌘/Ctrl 的瞬间按它立即刷新手型光标,不等鼠标移动 */
+      lastMouse: { x: number; y: number } | null = null
+
+      /** ⌘/Ctrl 按住且悬停在可打开的链接/图片上时显示手型光标,否则还原文本光标 */
+      syncOpenCursor(cmd: boolean, pos: number, view: EditorView) {
+        const cursor = cmd && findOpenTarget(pos, view, this.decorations) ? 'pointer' : ''
+        if (view.contentDOM.style.cursor !== cursor) view.contentDOM.style.cursor = cursor
+      }
 
       constructor(view: EditorView) {
         this.decorations = buildDecorations(view, opts, blockField)
@@ -67,56 +75,30 @@ export function livePreviewExtensions(opts: LiveOpts): Extension {
           if (!(e.metaKey || e.ctrlKey)) return
           const pos = view.posAtCoords({ x: e.clientX, y: e.clientY })
           if (pos == null) return
-
-          let payload: { kind: 'link' | 'image'; href: string; text: string } | null = null
-
-          // 1) 源码态:沿语法树上溯找目标节点(光标在结构内时装饰已退源码)。
-          //    Image 内嵌 Link(alt 部分),要越过它优先归到 Image
-          type NodeLike = { name: string; from: number; to: number; parent: NodeLike | null }
-          let hit: { kind: 'Image' | 'Link'; from: number; to: number } | null = null
-          for (let n: NodeLike | null = syntaxTree(view.state).resolveInner(pos, -1); n; n = n.parent) {
-            if (n.name === 'Image') {
-              hit = { kind: 'Image', from: n.from, to: n.to }
-              break
-            }
-            if (n.name === 'Link' && n.parent?.name !== 'Image') {
-              hit = { kind: 'Link', from: n.from, to: n.to }
-              break
-            }
-          }
-          if (hit) {
-            const raw = view.state.doc.sliceString(hit.from, hit.to)
-            const m = raw.match(
-              hit.kind === 'Image'
-                ? /^!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)$/
-                : /^\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)$/
-            )
-            if (m) payload = { kind: hit.kind === 'Image' ? 'image' : 'link', href: m[2], text: m[1] }
-          }
-
-          // 2) 渲染态:图片被 MediaWidget 整体替换后,posAtCoords 只能取到
-          //    替换区间的边界附近,树定位可能落在节点之外 —— 改查装饰集,
-          //    用 ±1 贴边窗口捕获覆盖该位置的媒体 widget
-          if (!payload) {
-            const from = Math.max(0, pos - 1)
-            const to = Math.min(view.state.doc.length, pos + 1)
-            this.decorations.between(from, to, (_f, _t, deco) => {
-              const w = (deco.spec as { widget?: unknown }).widget
-              if (!payload && w instanceof MediaWidget) {
-                payload = { kind: 'image', href: w.rawSrc, text: w.alt }
-              }
-            })
-          }
-
+          const payload = findOpenTarget(pos, view, this.decorations)
           if (!payload) return
           e.preventDefault()
           // 返回 true 阻止 CM 把 ⌘+点击处理成「添加多光标」
           opts.onOpenTarget?.(payload)
           return true
         },
+        keydown(e: KeyboardEvent, view: EditorView) {
+          // 按下 ⌘/Ctrl 时按最后鼠标位置立即换手型光标(不等鼠标移动)
+          if ((e.metaKey || e.ctrlKey) && this.lastMouse) {
+            const pos = view.posAtCoords(this.lastMouse)
+            if (pos != null) this.syncOpenCursor(true, pos, view)
+          }
+          return false
+        },
+        keyup(e: KeyboardEvent, view: EditorView) {
+          if (e.key === 'Meta' || e.key === 'Control') view.contentDOM.style.cursor = ''
+          return false
+        },
         mousemove(e: MouseEvent, view: EditorView) {
+          this.lastMouse = { x: e.clientX, y: e.clientY }
           const pos = view.posAtCoords({ x: e.clientX, y: e.clientY })
           if (pos == null) return
+          this.syncOpenCursor(e.metaKey || e.ctrlKey, pos, view)
           const cur = view.state.field(hoverField, false)
           // 粘滞:仍在已命中的块范围内则不动作,避免「退码后装饰消失→
           // 再探测不命中→又渲染」的乒乓闪烁
@@ -130,6 +112,7 @@ export function livePreviewExtensions(opts: LiveOpts): Extension {
           }
         },
         mouseleave(_e: MouseEvent, view: EditorView) {
+          view.contentDOM.style.cursor = ''
           if (view.state.field(hoverField, false)) {
             view.dispatch({ effects: setHover.of(null) })
           }
@@ -139,6 +122,54 @@ export function livePreviewExtensions(opts: LiveOpts): Extension {
   )
 
   return [blockField, hoverField, inlinePlugin]
+}
+
+/** 位置 pos 处 ⌘+点击会打开的目标(链接/图片):⌘+点击打开与手型光标探测共用。
+ *  1) 沿语法树上溯找 Link/Image(光标在结构内时装饰已退源码);
+ *     Image 内嵌 Link(alt 部分),要越过它优先归到 Image。
+ *  2) 渲染态:图片被 MediaWidget 整体替换后,posAtCoords 只能取到
+ *     替换区间的边界附近,树定位可能落在节点之外 —— 改查装饰集,
+ *     用 ±1 贴边窗口捕获覆盖该位置的媒体 widget。 */
+function findOpenTarget(
+  pos: number,
+  view: EditorView,
+  decorations: DecorationSet
+): { kind: 'link' | 'image'; href: string; text: string } | null {
+  let payload: { kind: 'link' | 'image'; href: string; text: string } | null = null
+
+  type NodeLike = { name: string; from: number; to: number; parent: NodeLike | null }
+  let hit: { kind: 'Image' | 'Link'; from: number; to: number } | null = null
+  for (let n: NodeLike | null = syntaxTree(view.state).resolveInner(pos, -1); n; n = n.parent) {
+    if (n.name === 'Image') {
+      hit = { kind: 'Image', from: n.from, to: n.to }
+      break
+    }
+    if (n.name === 'Link' && n.parent?.name !== 'Image') {
+      hit = { kind: 'Link', from: n.from, to: n.to }
+      break
+    }
+  }
+  if (hit) {
+    const raw = view.state.doc.sliceString(hit.from, hit.to)
+    const m = raw.match(
+      hit.kind === 'Image'
+        ? /^!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)$/
+        : /^\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)$/
+    )
+    if (m) payload = { kind: hit.kind === 'Image' ? 'image' : 'link', href: m[2], text: m[1] }
+  }
+
+  if (!payload) {
+    const from = Math.max(0, pos - 1)
+    const to = Math.min(view.state.doc.length, pos + 1)
+    decorations.between(from, to, (_f, _t, deco) => {
+      const w = (deco.spec as { widget?: unknown }).widget
+      if (!payload && w instanceof MediaWidget) {
+        payload = { kind: 'image', href: w.rawSrc, text: w.alt }
+      }
+    })
+  }
+  return payload
 }
 
 /** 光标（任一选区端点）是否落在 [from, to] 内 —— 是则显示原始源码 */

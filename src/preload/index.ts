@@ -193,13 +193,6 @@ const api = {
   backlinks: {
     scan: (notePath: string): Promise<BacklinkItem[]> => ipcRenderer.invoke('backlinks:scan', notePath)
   },
-  quote: {
-    say: (): Promise<{ hitokoto: string; from: string; from_who: string } | null> => ipcRenderer.invoke('quote:say'),
-    poem: (): Promise<{ content: string; origin: string; author: string; category: string } | null> => ipcRenderer.invoke('quote:poem')
-  },
-  onthisday: {
-    events: (): Promise<{ title: string; year: string; description: string; link: string; eventType: string }[] | null> => ipcRenderer.invoke('onthisday:events')
-  },
   countdown: {
     list: (): Promise<CountdownEvent[]> => ipcRenderer.invoke('countdown:list'),
     save: (event: CountdownEventInput): Promise<CountdownEvent[]> => ipcRenderer.invoke('countdown:save', event),
@@ -208,15 +201,24 @@ const api = {
   daily: {
     open: (date?: string): Promise<{ path: string; created: boolean }> => ipcRenderer.invoke('daily:open', date),
     listMonth: (year: number, month: number): Promise<string[]> => ipcRenderer.invoke('daily:list-month', year, month),
-    clear: (): Promise<boolean> => ipcRenderer.invoke('daily:clear')
+    clear: (): Promise<boolean> => ipcRenderer.invoke('daily:clear'),
+    capture: (content: string): Promise<{ path: string; time: string } | null> => ipcRenderer.invoke('daily:capture', content),
+    appendTodo: (content: string): Promise<{ path: string } | null> => ipcRenderer.invoke('daily:append-todo', content),
+    toggleTodo: (text: string, done: boolean): Promise<{ path: string } | null> => ipcRenderer.invoke('daily:toggle-todo', text, done)
   },
   web: {
-    fetchTitle: (url: string): Promise<string | null> => ipcRenderer.invoke('web:fetch-title', url)
+    fetchTitle: (url: string): Promise<string | null> => ipcRenderer.invoke('web:fetch-title', url),
+    /** webview 的 target=_blank 被主进程拦截后转发到此（main → renderer），返回取消订阅函数 */
+    onOpenInTab: (callback: (url: string) => void): (() => void) => {
+      const handler = (_e: unknown, url: string) => callback(url)
+      ipcRenderer.on('web:open-in-tab', handler)
+      return () => ipcRenderer.removeListener('web:open-in-tab', handler)
+    }
   },
   session: {
-    save: (data: { tabs: { id: string; path: string; name: string }[]; activeTabId: string | null }): Promise<boolean> =>
+    save: (data: { tabs: { id: string; path: string; name: string; type?: 'note' | 'web' }[]; activeTabId: string | null }): Promise<boolean> =>
       ipcRenderer.invoke('session:save', data),
-    load: (): Promise<{ tabs: { id: string; path: string; name: string }[]; activeTabId: string | null } | null> =>
+    load: (): Promise<{ tabs: { id: string; path: string; name: string; type?: 'note' | 'web' }[]; activeTabId: string | null } | null> =>
       ipcRenderer.invoke('session:load'),
     clear: (): Promise<boolean> => ipcRenderer.invoke('session:clear')
   },

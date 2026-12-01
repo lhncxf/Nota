@@ -143,7 +143,8 @@ function createWindow(): void {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true,
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      webviewTag: true
     }
   })
 
@@ -193,6 +194,16 @@ protocol.registerSchemesAsPrivileged([
     }
   }
 ])
+
+/** 应用内浏览器（webview 标签）的 target=_blank / window.open 统一转发为主窗口新标签页 */
+app.on('web-contents-created', (_event, contents) => {
+  contents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url)) {
+      mainWindow?.webContents.send('web:open-in-tab', url)
+    }
+    return { action: 'deny' }
+  })
+})
 
 app.whenReady().then(() => {
   protocol.handle('nota-vault', (request) => {

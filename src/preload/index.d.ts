@@ -83,13 +83,6 @@ export interface NotaAPI {
   backlinks: {
     scan(notePath: string): Promise<BacklinkItem[]>
   }
-  quote: {
-    say(): Promise<{ hitokoto: string; from: string; from_who: string } | null>
-    poem(): Promise<{ content: string; origin: string; author: string; category: string } | null>
-  }
-  onthisday: {
-    events(): Promise<{ title: string; year: string; description: string; link: string; eventType: string }[] | null>
-  }
   countdown: {
     list(): Promise<CountdownEvent[]>
     save(event: CountdownEventInput): Promise<CountdownEvent[]>
@@ -99,13 +92,17 @@ export interface NotaAPI {
     open(date?: string): Promise<{ path: string; created: boolean }>
     listMonth(year: number, month: number): Promise<string[]>
     clear(): Promise<boolean>
+    capture(content: string): Promise<{ path: string; time: string } | null>
+    appendTodo(content: string): Promise<{ path: string } | null>
+    toggleTodo(text: string, done: boolean): Promise<{ path: string } | null>
   }
   web: {
     fetchTitle(url: string): Promise<string | null>
+    onOpenInTab(callback: (url: string) => void): () => void
   }
   session: {
-    save(data: { tabs: { id: string; path: string; name: string }[]; activeTabId: string | null }): Promise<boolean>
-    load(): Promise<{ tabs: { id: string; path: string; name: string }[]; activeTabId: string | null } | null>
+    save(data: { tabs: { id: string; path: string; name: string; type?: 'note' | 'web' }[]; activeTabId: string | null }): Promise<boolean>
+    load(): Promise<{ tabs: { id: string; path: string; name: string; type?: 'note' | 'web' }[]; activeTabId: string | null } | null>
     clear(): Promise<boolean>
   }
   epub: {

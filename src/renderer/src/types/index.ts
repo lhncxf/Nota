@@ -15,10 +15,11 @@ export interface NoteData {
 
 export interface Tab {
   id: string
+  /** note = vault 相对路径；web = 页面 URL（实时跟随页面导航） */
   path: string
   name: string
   isDirty: boolean
-  type?: 'note'
+  type?: 'note' | 'web'
 }
 
 export interface SearchResult {
