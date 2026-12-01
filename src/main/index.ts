@@ -1,6 +1,6 @@
 import { app, shell, BrowserWindow, Menu, ipcMain, protocol, nativeTheme, session } from 'electron'
 import { join, resolve, relative, extname } from 'path'
-import { existsSync, readFileSync, writeFileSync, mkdirSync, createReadStream, statSync } from 'fs'
+import { existsSync, readFileSync, writeFileSync, createReadStream, statSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { registerFilesystemIPC } from './ipc/filesystem'
 import { registerSearchIPC } from './ipc/search'
@@ -302,7 +302,7 @@ app.whenReady().then(() => {
   ipcMain.handle('shell:open-in-finder', async (_e, filePath: string) => {
     const vaultPath = getVaultPath()
     const fullPath = join(vaultPath, filePath)
-    await shell.showItemInFolder(fullPath)
+    shell.showItemInFolder(fullPath)
     return true
   })
 

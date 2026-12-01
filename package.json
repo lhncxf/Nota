@@ -1,9 +1,9 @@
 {
   "name": "nota",
   "version": "1.0.0",
-  "description": "A minimal markdown-based note-taking app",
+  "description": "轻量级 Markdown 笔记与每日工作台",
   "main": "./out/main/index.js",
-  "author": "",
+  "author": "Kobe.Lu",
   "license": "MIT",
   "scripts": {
     "dev": "electron-vite dev",

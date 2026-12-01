@@ -17,8 +17,6 @@ appId: com.nota.app
 productName: Nota
 directories:
   buildResources: resources
-asarUnpack:
-  - node_modules/node-pty/**
 files:
   - out/**/*
   - "!node_modules/{electron,electron-builder,electron-vite,typescript,vite,@electron,@vitest,vue-tsc,eslint,prettier,stylelint}"

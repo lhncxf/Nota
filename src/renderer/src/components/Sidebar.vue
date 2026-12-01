@@ -427,12 +427,8 @@ watch(() => fileStore.highlightPath, async (path) => {
 }
 
 /* === 区域通用 === */
-.tags-section,
 .favorites-section,
-.filetree-section,
-.toc-section,
-.props-section,
-.backlinks-section {
+.filetree-section {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -489,10 +485,6 @@ watch(() => fileStore.highlightPath, async (path) => {
   opacity: 0.8;
 }
 
-.tags-section .section-header-icon {
-  color: var(--accent);
-  opacity: 0.75;
-}
 
 .filetree-section .section-header-icon {
   color: var(--text-tertiary);
@@ -513,12 +505,6 @@ watch(() => fileStore.highlightPath, async (path) => {
 }
 
 /* === 区域操作按钮 === */
-.section-actions {
-  display: flex;
-  align-items: center;
-  gap: 1px;
-  margin-left: 2px;
-}
 
 .section-action-btn {
   display: flex;
@@ -540,24 +526,8 @@ watch(() => fileStore.highlightPath, async (path) => {
   transform: scale(0.9);
 }
 
-.section-action-btn.muted {
-  opacity: 0.25;
-  pointer-events: none;
-}
 
-.section-clear-btn {
-  display: flex;
-  align-items: center;
-  padding: 2px;
-  color: var(--text-tertiary);
-  border-radius: var(--radius-xs);
-  transition: all 0.15s ease;
-}
 
-.section-clear-btn:hover {
-  color: var(--danger);
-  background: var(--danger-light);
-}
 
 .section-chevron {
   margin-left: auto;
@@ -606,155 +576,26 @@ watch(() => fileStore.highlightPath, async (path) => {
 .filetree-root.always-show .filetree-root-actions { opacity: 1; }
 
 /* === 标签区域 === */
-.active-tags-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 2px 8px 6px;
-}
 
-.active-tag-chip {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 8px;
-  font-size: var(--fs-11);
-  color: var(--accent);
-  background: var(--accent-light);
-  border-radius: var(--radius-full);
-  cursor: pointer;
-  font-weight: 500;
-  transition: all 0.15s ease;
-}
 
-.active-tag-chip:hover {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-  transform: scale(1.03);
-}
 
-.active-tag-chip-x {
-  flex-shrink: 0;
-  opacity: 0.5;
-  transition: opacity 0.15s;
-}
 
-.active-tag-chip:hover .active-tag-chip-x {
-  opacity: 0.8;
-}
 
-.tags-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 0 4px 4px;
-  overflow-y: auto;
-}
 
-.tag-item {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 10px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  font-size: var(--fs-12);
-  color: var(--text-secondary);
-  transition: all 0.15s ease;
-  position: relative;
-}
 
-.tag-item:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
 
-.tag-item.active {
-  background: var(--accent-light);
-  color: var(--accent);
-  font-weight: 500;
-}
 
-.tag-item.active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 4px;
-  bottom: 4px;
-  width: 3px;
-  background: var(--accent);
-  border-radius: 0 3px 3px 0;
-}
 
-.tag-item-icon {
-  flex-shrink: 0;
-  opacity: 0.4;
-  transition: opacity 0.15s;
-}
 
-.tag-item:hover .tag-item-icon {
-  opacity: 0.65;
-}
 
-.tag-item.active .tag-item-icon {
-  opacity: 0.7;
-}
 
-.tag-item-name {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
-.tag-item-count {
-  font-size: var(--fs-10);
-  color: var(--text-tertiary);
-  flex-shrink: 0;
-  font-weight: 500;
-}
 
-.tags-search-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 10px 6px;
-}
 
-.tags-search-icon {
-  flex-shrink: 0;
-  color: var(--text-tertiary);
-  opacity: 0.6;
-}
 
-.tags-search-input {
-  flex: 1;
-  border: none;
-  background: none;
-  font-size: var(--fs-12);
-  color: var(--text-primary);
-  outline: none;
-  min-width: 0;
-}
 
-.tags-search-input::placeholder {
-  color: var(--text-tertiary);
-}
 
-.tags-search-clear {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  color: var(--text-tertiary);
-  padding: 2px;
-  border-radius: var(--radius-xs);
-  transition: all 0.15s ease;
-}
 
-.tags-search-clear:hover {
-  color: var(--danger);
-  background: var(--danger-light);
-}
 
 /* === 收藏区域 === */
 .favorites-item {
@@ -894,290 +735,44 @@ watch(() => fileStore.highlightPath, async (path) => {
 }
 
 /* === 目录区域 === */
-.toc-row {
-  padding: 5px 10px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  font-size: var(--fs-12);
-  color: var(--text-secondary);
-  transition: all 0.15s ease;
-  position: relative;
-}
 
-.toc-row:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-  transform: translateX(2px);
-}
 
-.toc-row:active {
-  background: var(--bg-active);
-}
 
-.toc-text {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 /* === 属性区域 === */
-.prop-tags {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 4px 8px;
-  margin-bottom: 6px;
-}
 
-.prop-tag-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 8px;
-  background: var(--accent-light);
-  color: var(--accent);
-  font-size: var(--fs-11);
-  font-weight: 500;
-  border-radius: var(--radius-full);
-  transition: background 0.15s;
-}
 
-.prop-tag-chip:hover {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-}
 
-.prop-tag-remove {
-  display: inline-flex;
-  align-items: center;
-  color: var(--accent);
-  opacity: 0.5;
-  transition: opacity 0.15s;
-}
 
-.prop-tag-remove:hover {
-  opacity: 1;
-}
 
-.prop-tag-input {
-  flex: 1;
-  min-width: 60px;
-  border: none;
-  background: none;
-  outline: none;
-  color: var(--text-secondary);
-  font-size: var(--fs-12);
-  padding: 1px 2px;
-}
 
-.prop-tag-input::placeholder {
-  color: var(--text-tertiary);
-}
 
-.prop-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
-  font-size: var(--fs-12);
-  border-radius: var(--radius-sm);
-  margin: 0 4px;
-  transition: background 0.15s;
-}
 
-.prop-row:hover {
-  background: var(--bg-hover);
-}
 
-.prop-key {
-  color: var(--text-tertiary);
-  font-weight: 500;
-  min-width: 50px;
-  flex-shrink: 0;
-  font-size: var(--fs-11);
-  letter-spacing: 0.02em;
-}
 
-.prop-value {
-  flex: 1;
-  color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-  border-radius: var(--radius-xs);
-  padding: 2px 6px;
-  margin: 0 -6px;
-  transition: all 0.15s;
-}
 
-.prop-value:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
 
-.prop-edit-input {
-  flex: 1;
-  border: 1.5px solid var(--accent);
-  background: var(--bg-primary);
-  border-radius: var(--radius-sm);
-  padding: 3px 8px;
-  font-size: var(--fs-12);
-  color: var(--text-primary);
-  outline: none;
-  min-width: 0;
-  box-shadow: 0 0 0 3px var(--accent-light);
-}
 
-.prop-remove-btn {
-  display: inline-flex;
-  align-items: center;
-  color: var(--text-tertiary);
-  opacity: 0;
-  transition: all 0.15s ease;
-  flex-shrink: 0;
-  padding: 2px;
-  border-radius: var(--radius-xs);
-}
 
-.prop-row:hover .prop-remove-btn {
-  opacity: 0.6;
-}
 
-.prop-remove-btn:hover {
-  opacity: 1;
-  color: var(--danger);
-  background: var(--danger-light);
-}
 
-.prop-add-btn {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  width: 100%;
-  padding: 6px 10px;
-  margin-top: 4px;
-  font-size: var(--fs-12);
-  color: var(--text-tertiary);
-  transition: all 0.15s ease;
-  border-radius: var(--radius-sm);
-}
 
-.prop-add-btn:hover {
-  background: var(--bg-hover);
-  color: var(--text-secondary);
-}
 
-.prop-add-form {
-  padding: 8px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
 
-.prop-add-input {
-  border: 1.5px solid var(--border-color);
-  background: var(--bg-primary);
-  border-radius: var(--radius-sm);
-  padding: 5px 8px;
-  font-size: var(--fs-12);
-  color: var(--text-primary);
-  outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
 
-.prop-add-input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-light);
-}
 
-.prop-add-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-}
 
-.prop-add-confirm {
-  padding: 4px 12px;
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-12);
-  font-weight: 500;
-  background: var(--accent);
-  color: var(--text-white);
-  transition: all 0.15s ease;
-}
 
-.prop-add-confirm:hover {
-  background: var(--accent-hover);
-  box-shadow: 0 2px 8px var(--accent-light);
-}
 
-.prop-add-cancel {
-  padding: 4px 12px;
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-12);
-  color: var(--text-secondary);
-  transition: all 0.15s ease;
-}
 
-.prop-add-cancel:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
 
 /* === 反链区域 === */
-.backlink-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
 
-.backlink-row:hover {
-  background: var(--bg-hover);
-  transform: translateX(2px);
-}
 
-.backlink-row-icon {
-  flex-shrink: 0;
-  margin-top: 2px;
-  opacity: 0.4;
-  transition: opacity 0.15s ease;
-}
 
-.backlink-row:hover .backlink-row-icon {
-  opacity: 0.75;
-}
 
-.backlink-row-content {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
 
-.backlink-name {
-  font-size: var(--fs-12);
-  color: var(--text-primary);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
-.backlink-context {
-  font-size: var(--fs-11);
-  color: var(--text-tertiary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  line-height: 1.4;
-}
 
 /* === 空状态 & 加载 === */
 .pane-empty {
@@ -1206,7 +801,6 @@ watch(() => fileStore.highlightPath, async (path) => {
 .section-header-icon { color:var(--text-tertiary); }
 .favorites-section .section-header-icon { color:var(--warning); }
 .filetree-section .section-header-icon { color:var(--accent); }
-.section-actions { gap:1px; }
 .section-action-btn { width:24px;height:24px;border-radius:6px;color:var(--text-tertiary); }
 .section-action-btn:hover { color:var(--accent);background:var(--bg-hover); }
 .file-actions-wrap { position:relative; }
@@ -1220,11 +814,4 @@ watch(() => fileStore.highlightPath, async (path) => {
 .favorites-item.active::before { display:none; }
 .section-body { scrollbar-gutter:stable; }
 
-.pane-loading {
-  padding: 16px;
-  text-align: center;
-  color: var(--text-tertiary);
-  font-size: var(--fs-12);
-  opacity: 0.7;
-}
 </style>
