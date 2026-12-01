@@ -188,7 +188,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { showToast } from '@/utils/toast'
 import { useCountdownStore } from '@/stores/countdown'
@@ -250,10 +250,11 @@ function parseTodos(body: string): { items: DailyTodo[]; done: number; total: nu
 }
 
 const todoInfo = computed(() => parseTodos(todayNote.value?.body || ''))
-/** 展示顺序：未完成在前、已完成后置（勾掉自动沉底），最多 8 条 */
+/** 展示顺序：未完成在前、已完成后置（勾掉自动沉底）；紧凑模式（矮视口）收窄到 6 条 */
 const todoShown = computed(() => {
   const { items } = todoInfo.value
-  return [...items.filter(t => !t.done), ...items.filter(t => t.done)].slice(0, 8)
+  const cap = compact.value ? 6 : 8
+  return [...items.filter(t => !t.done), ...items.filter(t => t.done)].slice(0, cap)
 })
 
 const quickCapture = ref('')
@@ -384,8 +385,15 @@ const favNotes = computed(() =>
   settingsStore.favorites.slice(0, 4).map(p => ({ path: p, name: p.split('/').pop() || p }))
 )
 
-/** 最近编辑紧凑列表：最多 6 条 */
-const recentShown = computed(() => stats.value?.recentEdited.slice(0, 6) ?? [])
+/** 最近编辑紧凑列表：紧凑模式（矮视口）4 条，常规 6 条 */
+const recentShown = computed(() => stats.value?.recentEdited.slice(0, compact.value ? 4 : 6) ?? [])
+
+/** 矮视口紧凑模式：收紧列表条数与密度，保证一屏放下不出现滚动条 */
+const compact = ref(false)
+const compactQuery = typeof window !== 'undefined' ? window.matchMedia('(max-height: 860px)') : null
+function onCompactChange(e: MediaQueryListEvent) {
+  compact.value = e.matches
+}
 
 const now = new Date()
 const greeting = computed(() => {
@@ -423,6 +431,8 @@ function cdDate(ev: CountdownEvent): string {
 }
 
 onMounted(async () => {
+  compact.value = compactQuery?.matches ?? false
+  compactQuery?.addEventListener('change', onCompactChange)
   void cdStore.load()
   loadToday()
   try {
@@ -433,17 +443,21 @@ onMounted(async () => {
     loading.value = false
   }
 })
+
+onBeforeUnmount(() => {
+  compactQuery?.removeEventListener('change', onCompactChange)
+})
 </script>
 
 <style scoped>
-.welcome-view { width: min(100%, 1120px); height:100%; margin:0 auto; padding:clamp(38px,7vh,78px) clamp(28px,5vw,72px) 22px; overflow:auto; display:flex; flex-direction:column; gap:clamp(30px,5vh,54px); background:var(--bg-surface); }
+.welcome-view { width: min(100%, 1120px); height:100%; margin:0 auto; padding:clamp(38px,7vh,78px) clamp(28px,5vw,72px) 22px; overflow:hidden; display:flex; flex-direction:column; gap:clamp(30px,5vh,54px); background:var(--bg-surface); }
 .welcome-topline { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; }
 .welcome-eyebrow,.welcome-section-eyebrow { color:var(--accent); font:600 10px var(--font-code); letter-spacing:.12em; text-transform:uppercase; }
 .welcome-topline h1 { margin-top:12px; color:var(--text-primary); font-size:clamp(30px,3vw,42px); font-weight:500; letter-spacing:-.05em; }
 .welcome-topline p { margin-top:9px; color:var(--text-tertiary); font-size:13px; }
 
 /* 工作区两列（grid 拉伸 + 列内弹性卡吸收高度差，保证左右同高：左最近编辑、右今日待办） */
-.welcome-work-grid { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(260px,.95fr); gap:clamp(18px,3vw,36px); }
+.welcome-work-grid { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1.5fr) minmax(260px,.95fr); gap:clamp(18px,3vw,36px); }
 .work-col-main,.work-col-side { min-width:0; display:flex; flex-direction:column; gap:12px; }
 .work-card { padding:16px 18px; border:1px solid var(--border-color); border-radius:var(--radius-lg); background:var(--bg-app); }
 .work-card .welcome-section-heading { margin-bottom:12px; }
@@ -463,7 +477,7 @@ onMounted(async () => {
 
 /* 最近编辑（紧凑）+ 收藏 chips */
 .recent-list { display:flex; flex-direction:column; }
-.recent-list--compact { flex:1; justify-content:space-evenly; }
+.recent-list--compact { flex:1; min-height:0; overflow:hidden; justify-content:space-evenly; }
 .recent-list--compact .recent-note { padding:8px 6px; gap:9px; }
 .recent-list--compact .recent-note:last-child { border-bottom:none; }
 .recent-list--compact .recent-note-icon { width:26px; height:26px; border-radius:8px; }
@@ -491,7 +505,7 @@ onMounted(async () => {
 
 /* 今日待办（右列弹性卡：吸收高度差） */
 .todo-card { flex:1; display:flex; flex-direction:column; }
-.todo-list { flex:1; display:flex; flex-direction:column; justify-content:space-evenly; gap:2px; }
+.todo-list { flex:1; min-height:0; overflow:hidden; display:flex; flex-direction:column; justify-content:space-evenly; gap:2px; }
 .todo-item { display:flex; align-items:center; gap:9px; padding:7px 6px; border-radius:8px; text-align:left; transition:background .15s; }
 .todo-item:hover { background:var(--bg-hover); }
 .todo-box { display:grid; place-items:center; flex:none; width:13px; height:13px; border:1.5px solid var(--text-tertiary); border-radius:4px; transition:border-color .15s,background .15s; color:var(--accent); }
@@ -572,4 +586,35 @@ onMounted(async () => {
 .welcome-footer button { display:flex; align-items:center; gap:7px; padding:5px 7px; border-radius:6px; background:var(--bg-secondary); font:10px var(--font-code); }
 .welcome-footer button span { color:var(--text-tertiary); font-family:var(--font-body); }
 @media (max-width: 880px) { .welcome-view { padding:34px 24px 18px;gap:30px; }.welcome-work-grid { grid-template-columns:1fr; } }
+
+/* ── 矮视口自适应：目标 ≥700px 高度内整页不出现滚动条（列表条数由 compact 模式联动收紧） ── */
+@media (max-height: 940px) {
+  .welcome-view { padding: clamp(28px,5vh,48px) clamp(28px,5vw,72px) 16px; gap: clamp(18px,3.5vh,34px); }
+  .welcome-topline h1 { margin-top: 8px; font-size: clamp(24px,2.6vw,34px); }
+  .welcome-topline p { margin-top: 6px; }
+  .work-card { padding: 12px 14px; }
+  .welcome-section-heading { margin-bottom: 10px; }
+  .work-card .welcome-section-heading { margin-bottom: 8px; }
+  .cd-tile { padding: 10px 13px 9px; }
+  .cd-tile-days { font-size: 20px; }
+  .stat-row { padding: 9px 0; }
+  .heat-meta { margin-top: 8px; }
+  .heat-grid { margin-top: 6px; }
+  .todo-add { padding-top: 8px; }
+  .welcome-footer { padding-top: 10px; }
+}
+@media (max-height: 860px) {
+  .welcome-section-heading h2 { margin-top: 3px; font-size: 15px; }
+  .todo-item { padding: 6px 6px; }
+  .recent-list--compact .recent-note { padding: 6px 6px; }
+  .stat-row { padding: 8px 0; }
+  .random-note { padding: 8px 8px; }
+}
+@media (max-height: 780px) {
+  .welcome-footer { display: none; }
+}
+@media (max-height: 700px) {
+  /* 极矮窗口兜底：允许滚动，避免内容被裁切 */
+  .welcome-view { overflow: auto; }
+}
 </style>
