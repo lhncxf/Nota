@@ -37,6 +37,11 @@ export const useSettingsStore = defineStore('settings', () => {
     return theme.value
   }
 
+  /** 字体栈尾部补 "Apple Color Emoji"（已有则原样返回） */
+  function withEmojiFallback(stack: string): string {
+    return /apple\s+color\s+emoji/i.test(stack) ? stack : `${stack}, "Apple Color Emoji"`
+  }
+
   function initSystemTheme() {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     if (systemThemeListener) {
@@ -58,11 +63,12 @@ export const useSettingsStore = defineStore('settings', () => {
     el.setAttribute('data-theme-mode', mode)
     el.setAttribute('data-theme-preset', themePreset.value)
 
-    // 用户可自定义的字体和大小仍通过 JS 设置
-    el.style.setProperty('--font-body', fontFamily.value)
-    el.style.setProperty('--font-code', codeFontFamily.value)
+    // 用户可自定义的字体和大小仍通过 JS 设置；
+    // 栈尾强制补 emoji 回退字体，自定义字体下 emoji（含 :短代码: 渲染）仍能彩色显示
+    el.style.setProperty('--font-body', withEmojiFallback(fontFamily.value))
+    el.style.setProperty('--font-code', withEmojiFallback(codeFontFamily.value))
     el.style.setProperty('--editor-font-size', `${fontSize.value}px`)
-    el.style.setProperty('--editor-font-family', fontFamily.value)
+    el.style.setProperty('--editor-font-family', withEmojiFallback(fontFamily.value))
   }
 
   async function load() {

@@ -22,7 +22,7 @@ export const guideSections: GuideSection[] = [
     title: '写作与编辑',
     summary: '以 Markdown 为基础，实时预览让编辑与排版同步进行。',
     items: [
-      { title: 'Markdown 编辑器', description: '使用 CodeMirror 编辑 Markdown，支持语法高亮、自动补全、搜索与替换。内容会自动保存，也可用 ⌘S 立即保存。工具栏可插入文字格式、六级标题、列表、任务清单、代码块、链接、图片、表格、提示块、公式和 Mermaid 图表。' },
+      { title: 'Markdown 编辑器', description: '使用 CodeMirror 编辑 Markdown，支持语法高亮、自动补全、搜索与替换。内容会自动保存，也可用 ⌘S 立即保存。工具栏可插入文字格式、六级标题、列表、任务清单、代码块、链接、图片、表格、提示块、公式、Mermaid 图表和 emoji。' },
       { title: '实时预览与源码模式', description: '编辑器模式可在设置中切换：实时预览（默认）边写边渲染标题、加粗、图片、公式与图表，光标移入即可编辑原始语法；源码模式为经典纯文本编辑。' },
       { title: '阅读预览与布局', description: '源码模式的预览面板支持代码高亮、行号、代码复制、表格、引用、提示块、数学公式和 Mermaid 图表，可调整编辑器与预览的位置并同步滚动。' },
       { title: '格式与专注写作', description: '⌘B 加粗、⌘I 斜体、⌘K 插入链接；Tab 插入两个空格；列表内回车自动续接前缀，表格内回车追加行、Tab 跳转单元格。专注模式会收起侧栏和预览，将当前编辑行保持在视口中央。' },
@@ -45,7 +45,8 @@ export const guideSections: GuideSection[] = [
       { title: '表格', description: 'GitHub 风格表格：| 列1 | 列2 | 表头后跟 |---|---| 分隔行即可；表格内回车追加行、Tab 跳转单元格。' },
       { title: '数学公式', description: '行内公式用 $E=mc^2$ 包裹，块级公式用 $$ … $$ 包裹，由 KaTeX 渲染，支持常用 LaTeX 语法。' },
       { title: '链接与图片', description: '[文本](网址) 插入链接（⌘K），![描述](路径) 插入图片；图片和视频可在路径后加参数控制样式，如 ?w=400&h=300&fit=cover&pos=center 分别设置宽、高、裁切方式与对齐位置。' },
-      { title: 'Frontmatter 属性', description: '笔记开头的 --- 包裹的 YAML 块用于存放标签、日期等属性，预览不渲染其内容，通过编辑器上方的属性条编辑更方便。' }
+      { title: 'Frontmatter 属性', description: '笔记开头的 --- 包裹的 YAML 块用于存放标签、日期等属性，预览不渲染其内容，通过编辑器上方的属性条编辑更方便。' },
+      { title: 'Emoji 短代码', description: 'GitHub 风格短代码 :seedling: 会渲染为 emoji（🌱），如 :chestnut: 未学、:palm_tree: 已学；工具栏最右侧的笑脸按钮打开 emoji 面板，可按分类浏览或搜索，点击即以 :短代码: 形式插入。未知短代码与代码块内不渲染。' }
     ]
   },
   {

@@ -59,6 +59,24 @@ export class MathWidget extends WidgetType {
   }
 }
 
+/** :shortcode: emoji 短代码的行内替换 widget（:seedling: → 🌱） */
+export class EmojiWidget extends WidgetType {
+  constructor(readonly emoji: string) {
+    super()
+  }
+
+  override eq(other: EmojiWidget): boolean {
+    return other.emoji === this.emoji
+  }
+
+  override toDOM() {
+    const span = document.createElement('span')
+    span.className = 'cm-emoji-widget'
+    span.textContent = this.emoji
+    return span
+  }
+}
+
 export class MermaidWidget extends WidgetType {
   constructor(readonly src: string, readonly theme: 'light' | 'dark') {
     super()

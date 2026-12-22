@@ -6,10 +6,11 @@
 import { ViewPlugin, Decoration, EditorView, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import { RangeSet, StateEffect, StateField, type Extension, type EditorState, type Text } from '@codemirror/state'
-import { MathWidget, MermaidWidget, MediaWidget, CalloutChipWidget, CodeBlockWidget } from './widgets'
+import { MathWidget, MermaidWidget, MediaWidget, CalloutChipWidget, CodeBlockWidget, EmojiWidget } from './widgets'
 import { CALLOUT_ICONS, CALLOUT_LABELS, normalizeCalloutType } from '@/utils/markdown/callouts'
 import { INLINE_MATH_RE, BLOCK_MATH_RE } from '@/utils/markdown/math'
 import { isMediaSrc } from '@/utils/markdown/media'
+import { EMOJI_MAP } from '@/utils/markdown/emoji-data'
 
 interface LiveOpts {
   notePath: string
@@ -575,6 +576,22 @@ function buildDecorations(view: EditorView, opts: LiveOpts, blockField: StateFie
       if (cursorInside(state, start, end)) continue
       covered.push([start, end])
       push(start, end, Decoration.replace({ widget: new MathWidget(m[1], false) }))
+    }
+  }
+
+  // ── emoji 短代码（:seedling: → 🌱，与阅读预览同规则：仅已知短代码，
+  //    跳过代码/链接/公式/frontmatter，光标进入时显示源码可编辑）──
+  for (const { from: vFrom, to: vTo } of view.visibleRanges) {
+    const text = state.doc.sliceString(vFrom, vTo)
+
+    for (const m of text.matchAll(/:([a-z0-9_+-]+):/g)) {
+      const emoji = EMOJI_MAP[m[1]]
+      if (!emoji) continue
+      const start = vFrom + (m.index ?? 0)
+      const end = start + m[0].length
+      if (overlaps(covered, start, end)) continue
+      if (cursorInside(state, start, end)) continue
+      push(start, end, Decoration.replace({ widget: new EmojiWidget(emoji) }))
     }
   }
 

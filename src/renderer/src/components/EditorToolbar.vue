@@ -4,26 +4,58 @@
       v-for="btn in buttons"
       :key="btn.tooltip"
       class="toolbar-btn"
+      :class="{ 'toolbar-btn-emoji': btn.action === 'emoji' }"
       :title="btn.tooltip"
-      @click="handleInsert(btn.insert)"
+      @click="btn.action === 'emoji' ? openEmojiPicker($event) : handleInsert(btn.insert)"
     >
       <Icon :icon="btn.icon" width="14" height="14" />
     </button>
+    <EmojiPicker
+      v-if="emojiPickerOpen && emojiAnchor"
+      :anchor="emojiAnchor"
+      @select="insertEmoji"
+      @close="emojiPickerOpen = false"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
 import { Icon } from '@iconify/vue'
+import EmojiPicker from '@/components/EmojiPicker.vue'
 import { showToast } from '@/utils/toast'
 
 const props = defineProps<{
   editorRef: { insertAtCursor: (text: string) => void; focus: () => void } | null
 }>()
 
+const emojiPickerOpen = ref(false)
+const emojiAnchor = ref<HTMLElement | null>(null)
+
+function openEmojiPicker(e: MouseEvent) {
+  emojiAnchor.value = e.currentTarget as HTMLElement
+  emojiPickerOpen.value = true
+}
+
+/** 选择 emoji 后以 :短代码: 形式插入光标处 */
+function insertEmoji(code: string) {
+  emojiPickerOpen.value = false
+  if (!props.editorRef) {
+    showToast('编辑器未就绪', 'error')
+    return
+  }
+  props.editorRef.focus()
+  setTimeout(() => {
+    props.editorRef?.insertAtCursor(`:${code}:`)
+  }, 10)
+}
+
 interface ToolbarButton {
   icon: string
   tooltip: string
   insert: string
+  /** emoji 按钮走选择器，不走文本插入 */
+  action?: 'emoji'
 }
 
 const buttons: ToolbarButton[] = [
@@ -61,6 +93,8 @@ const buttons: ToolbarButton[] = [
   { icon: 'lucide:sigma', tooltip: '行内数学公式', insert: '$公式$' },
   { icon: 'lucide:square-function', tooltip: '块级数学公式', insert: '\n$$\n公式\n$$\n' },
   { icon: 'lucide:git-branch', tooltip: 'Mermaid', insert: '\n```mermaid\ngraph TD\n  A --> B\n```\n' },
+  // emoji 面板（插入 :短代码: 形式，预览时渲染为 emoji）
+  { icon: 'lucide:smile', tooltip: 'Emoji', insert: '', action: 'emoji' },
 ]
 
 function handleInsert(insertText: string) {
@@ -123,4 +157,5 @@ function handleInsert(insertText: string) {
 .toolbar-btn { width:28px;height:28px;border-radius:7px;color:var(--text-tertiary); }
 .toolbar-btn:hover { background:var(--bg-elevated);color:var(--text-primary); }
 .toolbar-btn:nth-child(5),.toolbar-btn:nth-child(11),.toolbar-btn:nth-child(14),.toolbar-btn:nth-child(15),.toolbar-btn:nth-child(17),.toolbar-btn:nth-child(18),.toolbar-btn:nth-child(23) { margin-left:5px;border-left:1px solid var(--border-color);border-radius:0;padding-left:6px;width:33px; }
+.toolbar-btn-emoji { margin-left:5px;border-left:1px solid var(--border-color);border-radius:0;padding-left:6px;width:33px; }
 </style>

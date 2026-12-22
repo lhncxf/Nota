@@ -598,6 +598,9 @@ onBeforeUnmount(() => {
 }
 
 /* ── Widget：指针事件全部关闭，点击穿透到文本层以显示源码 ── */
+.source-editor.live-mode :deep(.cm-emoji-widget) {
+  pointer-events: none;
+}
 .source-editor.live-mode :deep(.cm-media-widget) {
   pointer-events: none;
   display: inline-block;

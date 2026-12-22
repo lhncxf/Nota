@@ -41,10 +41,11 @@
    ═══════════════════════════════════════════════════════════════════════ */
 
 :root {
-  /* ── 字体（--font-body 为正文字体，用户可自定义；UI 界面用 --font-ui）── */
-  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif;
-  --font-body: "LXGW WenKai", "霞鹜文楷", "Noto Serif CJK SC", "PingFang SC", serif;
-  --font-code: "JetBrains Mono", "JetBrainsMono NF", "Fira Code", monospace;
+  /* ── 字体（--font-body 为正文字体，用户可自定义；UI 界面用 --font-ui；
+        各栈尾部补 "Apple Color Emoji"：emoji 字形（含 :短代码: 渲染结果）始终彩色显示）── */
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif, "Apple Color Emoji";
+  --font-body: "LXGW WenKai", "霞鹜文楷", "Noto Serif CJK SC", "PingFang SC", serif, "Apple Color Emoji";
+  --font-code: "JetBrains Mono", "JetBrainsMono NF", "Fira Code", monospace, "Apple Color Emoji";
 
   /* ── 字号 ── */
   --fs-28: 28px;

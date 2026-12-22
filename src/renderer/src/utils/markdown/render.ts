@@ -5,8 +5,31 @@ import { hljs, wrapCodeLines } from './hljs'
 import { resolveMediaSrc } from './media'
 import { resolveCallouts } from './callouts'
 import { renderMath } from './math'
+import { EMOJI_MAP } from './emoji-data'
+
+/** :shortcode: 形式的 emoji 短代码 → emoji 字符（GitHub 风格，如 :seedling: → 🌱）。
+ *  仅替换 EMOJI_MAP 中的已知短代码；未知写法（时间 12:30、Redis key 等）原样保留。
+ *  作为行内扩展挂载，只在文本 token 上生效 —— 代码块/行内代码/链接 URL 天然跳过。 */
+const gemojiExtension = {
+  name: 'gemoji',
+  level: 'inline' as const,
+  start(src: string) {
+    return src.indexOf(':')
+  },
+  tokenizer(src: string) {
+    const m = /^:([a-z0-9_+-]+):/.exec(src)
+    if (m && EMOJI_MAP[m[1]]) {
+      return { type: 'gemoji', raw: m[0], emoji: EMOJI_MAP[m[1]], name: m[1] }
+    }
+    return undefined
+  },
+  renderer(token: { emoji: string }) {
+    return token.emoji
+  }
+}
 
 marked.use({
+  extensions: [gemojiExtension],
   renderer: {
     heading({ text, depth }: { text: string; depth: number }) {
       const id = text.toLowerCase().replace(/[^\w一-鿿]+/g, '-').replace(/^-|-$/g, '')
