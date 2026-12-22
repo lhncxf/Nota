@@ -244,7 +244,8 @@ const editorMainRef = ref<HTMLElement | null>(null)
 
 const previewPanelRef = ref<HTMLElement | null>(null)
 
-const MIN_RATIO = 0.15
+// 分栏最小比例：允许拖到 0，即任一侧可占满整个编辑区宽度
+const MIN_RATIO = 0
 const editorRatio = ref(0.5)
 const pendingScroll = ref<{ line: number; column: number; query: string; path: string } | null>(null)
 let syncingScroll = false
