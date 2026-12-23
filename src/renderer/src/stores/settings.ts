@@ -13,6 +13,10 @@ function normalizeEditorMode(value: unknown): 'source' | 'live' {
   return value === 'source' ? 'source' : 'live'
 }
 
+function normalizeReadingMode(value: unknown): boolean {
+  return value === true
+}
+
 export const useSettingsStore = defineStore('settings', () => {
   const theme = ref<ThemeMode>('auto')
   const themePreset = ref<ThemePreset>('pine')
@@ -23,6 +27,8 @@ export const useSettingsStore = defineStore('settings', () => {
   // 固定为左右结构，不可改变
   // 编辑器模式：live = 实时预览（默认），source = 纯源码
   const editorMode = ref<'source' | 'live'>('live')
+  // 全局阅读模式：整页只读渲染，所有标签页共用，持久化到 settings.json
+  const readingMode = ref(false)
   const focusHidePreview = ref(true)
   const favorites = ref<string[]>([])
   const materialsApiKeys = ref({ unsplash: '', pexels: '', pixabay: '' })
@@ -79,6 +85,7 @@ export const useSettingsStore = defineStore('settings', () => {
       codeFontFamily.value = settings.codeFontFamily || '"JetBrains Mono", "JetBrainsMono NF", "Fira Code", monospace'
       vaultPath.value = settings.vaultPath
       editorMode.value = normalizeEditorMode(settings.editorMode)
+      readingMode.value = normalizeReadingMode(settings.readingMode)
       focusHidePreview.value = settings.focusHidePreview ?? true
       favorites.value = settings.favorites || []
       if (settings.materialsApiKeys) {
@@ -102,6 +109,7 @@ export const useSettingsStore = defineStore('settings', () => {
       codeFontFamily.value = updated.codeFontFamily || '"JetBrains Mono", "JetBrainsMono NF", "Fira Code", monospace'
       vaultPath.value = updated.vaultPath
       editorMode.value = normalizeEditorMode(updated.editorMode)
+      readingMode.value = normalizeReadingMode(updated.readingMode)
       focusHidePreview.value = updated.focusHidePreview ?? true
       favorites.value = updated.favorites || []
       materialsApiKeys.value = updated.materialsApiKeys
@@ -154,6 +162,7 @@ export const useSettingsStore = defineStore('settings', () => {
     codeFontFamily,
     vaultPath,
     editorMode,
+    readingMode,
     focusHidePreview,
     favorites,
     materialsApiKeys,
@@ -165,6 +174,10 @@ export const useSettingsStore = defineStore('settings', () => {
     applyTheme,
     resolvedTheme,
     activeEditorTheme,
+    toggleReadingMode() {
+      readingMode.value = !readingMode.value
+      save({ readingMode: readingMode.value })
+    },
     toggleFavorite(path: string) {
       const idx = favorites.value.indexOf(path)
       if (idx >= 0) {

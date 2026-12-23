@@ -116,6 +116,7 @@ User manual and Markdown syntax reference are hardcoded as string constants in `
 | `Cmd+F` | Editor search (in-editor) |
 | `Cmd+Shift+K` | Global full-text search |
 | `Cmd+Shift+F` | Toggle focus mode |
+| `Cmd+E` | Toggle global reading/editing mode (persisted in settings.json) |
 | `Cmd+P` | Toggle settings |
 | `Cmd+B` | Bold (wrap with `**`) |
 | `Cmd+I` | Italic (wrap with `*`) |

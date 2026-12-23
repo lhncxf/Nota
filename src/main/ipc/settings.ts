@@ -14,6 +14,7 @@ interface AppSettings {
   fontFamily: string
   codeFontFamily: string
   editorMode: 'source' | 'live'
+  readingMode: boolean
   focusHidePreview: boolean
   materialsApiKeys: {
     unsplash: string
@@ -30,6 +31,7 @@ const defaultSettings: AppSettings = {
   fontFamily: "'LXGW WenKai', '霞鹜文楷', 'Noto Serif CJK SC', 'PingFang SC', serif",
   codeFontFamily: '"JetBrains Mono", "JetBrainsMono NF", "Fira Code", monospace',
   editorMode: 'live',
+  readingMode: false,
   focusHidePreview: true,
   materialsApiKeys: {
     unsplash: '',

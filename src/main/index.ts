@@ -69,6 +69,7 @@ function setupApplicationMenu(): void {
       label: '视图',
       submenu: [
         { label: '切换侧栏', accelerator: 'CmdOrCtrl+\\', click: () => send('toggle-sidebar') },
+        { label: '切换阅读/编辑模式', accelerator: 'CmdOrCtrl+E', click: () => send('toggle-reading-mode') },
         { label: '全局搜索', accelerator: 'CmdOrCtrl+Shift+K', click: () => send('global-search') },
         { label: '专注模式', accelerator: 'CmdOrCtrl+Shift+F', click: () => send('focus-mode') },
         ...(app.isPackaged

@@ -11,12 +11,12 @@
       <div class="editor-body">
         <div class="editor-main" ref="editorMainRef">
           <div class="editor-main-body" :class="editorMainBodyClass">
-            <div class="editor-content" :style="editorContentStyle">
+            <div v-show="!isReadingMode" class="editor-content" :style="editorContentStyle">
               <EditorToolbar :editor-ref="sourceEditorRef" />
               <SourceEditor ref="sourceEditorRef" v-model="sourceText" :editor-theme="settingsStore.activeEditorTheme()" :typewriterMode="!!focusMode" :live="settingsStore.editorMode === 'live'" :note-path="tabStore.activeTab?.path || ''" @scroll="onEditorScroll" @cursor="onCursorChange" @live-open="handleLiveOpen" />
             </div>
-            <div v-if="showPreview" class="editor-divider" :class="dividerClass" :style="{ order: 1 }" @mousedown="startDrag"></div>
-            <div v-if="showPreview" class="preview-panel" ref="previewPanelRef" @click="handlePreviewClick" @scroll="onPreviewScroll" :style="previewPanelStyle">
+            <div v-if="splitPreviewVisible" class="editor-divider" :class="dividerClass" :style="{ order: 1 }" @mousedown="startDrag"></div>
+            <div v-if="previewVisible" class="preview-panel" :class="{ reading: isReadingMode }" ref="previewPanelRef" @click="handlePreviewClick" @scroll="onPreviewScroll" :style="previewPanelStyle">
               <div class="preview-content prose-preview" v-html="previewHtml"></div>
             </div>
           </div>
@@ -35,7 +35,10 @@
             <button class="fab-btn" :class="{ active: tocOpen }" @click="tocOpen = !tocOpen" title="笔记信息（大纲 / 属性 / 反链）">
               <Icon icon="lucide:panel-right" width="17" height="17" />
             </button>
-            <button class="fab-btn" :class="{ active: showPreview }" @click="showPreview = !showPreview" :title="showPreview ? '隐藏预览' : '显示预览'">
+            <button class="fab-btn" :class="{ active: isReadingMode }" @click="settingsStore.toggleReadingMode()" :title="isReadingMode ? '切换到编辑模式 (⌘E)' : '切换到阅读模式 (⌘E)'">
+              <Icon icon="lucide:book-open" width="17" height="17" />
+            </button>
+            <button v-show="!isReadingMode" class="fab-btn" :class="{ active: showPreview }" @click="showPreview = !showPreview" :title="showPreview ? '隐藏预览' : '显示预览'">
               <Icon :icon="showPreview ? 'lucide:eye' : 'lucide:eye-off'" width="17" height="17" />
             </button>
           </div>
@@ -199,11 +202,13 @@ const dividerClass = computed(() =>
   layoutOrientation.value === 'vertical' ? 'divider-v' : 'divider-h'
 )
 const editorContentStyle = computed(() => {
-  const flex = showPreview.value ? editorRatio.value : 1
+  const flex = splitPreviewVisible.value ? editorRatio.value : 1
   const order = layoutReversed.value ? 2 : 0
   return { flex, order }
 })
 const previewPanelStyle = computed(() => {
+  // 阅读模式：整页占满，不参与分栏比例
+  if (isReadingMode.value) return { flex: 1, order: 2 }
   const flex = 1 - editorRatio.value
   const order = layoutReversed.value ? 0 : 2
   return { flex, order }
@@ -235,6 +240,14 @@ async function unlockCurrent() {
 
 const showPreview = ref(false)
 
+// 全局阅读模式（settings.json 持久化，所有标签页共用）：
+// 阅读模式 = 整页只读渲染（编辑器与工具栏隐藏）；编辑模式 = 常规编辑视图
+const isReadingMode = computed(() => settingsStore.readingMode)
+// 预览面板可见：阅读模式整页显示，或编辑模式下手动开启分栏
+const previewVisible = computed(() => isReadingMode.value || showPreview.value)
+// 仅编辑模式下的左右分栏（含可拖拽分隔条）
+const splitPreviewVisible = computed(() => showPreview.value && !isReadingMode.value)
+
 const cursorLine = ref(0)
 const cursorCol = ref(0)
 const sourceText = ref('')
@@ -257,7 +270,7 @@ function onEditorScroll(pct: number) {
   el.scrollTop = pct * (el.scrollHeight - el.clientHeight)
   // 保存当前标签页的滚动位置
   const tab = tabStore.activeTab
-  if (tab && showPreview.value) {
+  if (tab && previewVisible.value) {
     const previewPct = el.scrollHeight <= el.clientHeight ? 0 : el.scrollTop / (el.scrollHeight - el.clientHeight)
     tabStore.saveScrollPosition(tab.path, pct, previewPct)
   } else if (tab) {
@@ -276,7 +289,10 @@ function onPreviewScroll() {
   syncingScroll = true
   const el = previewPanelRef.value
   const pct = el.scrollHeight <= el.clientHeight ? 0 : el.scrollTop / (el.scrollHeight - el.clientHeight)
-  sourceEditorRef.value.setScrollPercent(pct)
+  // 阅读模式下编辑器隐藏，无需双向同步滚动
+  if (!isReadingMode.value) {
+    sourceEditorRef.value.setScrollPercent(pct)
+  }
   // 保存当前标签页的滚动位置
   const tab = tabStore.activeTab
   if (tab) {
@@ -1248,7 +1264,7 @@ watch(() => tabStore.activeTabId, async (newId, oldId) => {
     const pos = tabStore.getScrollPosition(newTab.path)
     await nextTick()
     sourceEditorRef.value.setScrollPercent(pos.editor)
-    if (previewPanelRef.value && showPreview.value) {
+    if (previewPanelRef.value && previewVisible.value) {
       previewPanelRef.value.scrollTop = pos.preview * (previewPanelRef.value.scrollHeight - previewPanelRef.value.clientHeight)
     }
   }
@@ -1415,6 +1431,11 @@ onBeforeUnmount(() => {
   background: var(--bg-editor);
   min-width: 0;
   min-height: 0;
+}
+
+/* 阅读模式：整页独占，去掉分栏边线 */
+.preview-panel.reading {
+  border-left: none;
 }
 
 /* ═══════════════════════════════════════════════════════════

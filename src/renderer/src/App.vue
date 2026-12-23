@@ -331,6 +331,9 @@ function handleMenuAction(action: string) {
     case 'toggle-sidebar':
       sidebarCollapsed.value = !sidebarCollapsed.value
       break
+    case 'toggle-reading-mode':
+      settingsStore.toggleReadingMode()
+      break
     case 'global-search':
       searchStore.toggleSearch()
       break

@@ -42,6 +42,8 @@ export interface AppSettings {
   vaultPath: string | null
   /** 编辑器模式：source = 纯源码，live = 实时预览（Obsidian 式） */
   editorMode: 'source' | 'live'
+  /** 全局阅读模式：true = 整页只读渲染笔记，false = 编辑模式 */
+  readingMode: boolean
   focusHidePreview: boolean
   favorites: string[]
   materialsApiKeys: {
